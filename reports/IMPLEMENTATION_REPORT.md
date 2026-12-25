@@ -47,12 +47,17 @@ Local Python tooling was missing at the start of this continuation; the environm
 - Added `src/psychbench/identity_vault.py`: separate HMAC pseudonymization vault with operator-provisioned key file, mode 0600 key/0700 directory enforcement, key fingerprint verification, scope-bound alias resolution, and explicit cross-source linking with rationale hashing.
 - Upgraded `semantic_matching.maximum_weight_matching` to a successive-shortest-augmenting-path algorithm (maximum-cardinality, then maximum-weight one-to-one matching); `strict_evaluation` now enforces one-to-one counts (no recall above 1 or negative unmatched counts).
 - Added `tests/test_case_graph.py`, `tests/test_identity_vault.py`, `tests/test_calibration_workflow.py`, `tests/test_local_embeddings.py`.
+- Wired curated and structural generation backends into `generator.py` with a `backend` parameter; smoke generator remains default with its warning.
+- Complete grouped split strategies in `splits.py`: scenario/template/generator/counterfactual-family grouped manifests now resolve group keys from canonical text attributes instead of falling back to scenario IDs.
+- Extended leakage audit in `pipeline.py` with non-opaque task/text ID checks, generation metadata leakage detection in visible fields, and template fingerprint detection.
+- Expanded `reliability-report` CLI with Krippendorff alpha (nominal/ordinal), weighted Cohen kappa, span agreement, multilabel agreement, and bootstrap CIs.
+- Expanded Score A evaluator in `evaluator.py` with PR-AUC and reliability diagram (ECE/bin) metrics.
 
 ### Verification performed
 
 | Check | Result |
 |---|---|
-| `.venv/bin/python -m pytest -q` | **125 passed, 1 skipped** (optional real-server test skipped; no server configured) |
+| `.venv/bin/python -m pytest -q` | **129 passed, 1 skipped** (optional real-server test skipped; no server configured) |
 | `python scripts/verify_repo.py` | **Passed** — 20 JSON Schemas, 9 YAML files, local-only config checks and required files |
 | `python -m compileall -q src tests scripts` | **Passed** |
 | `bash -n scripts/run_candidate_isolated.sh scripts/run_local_demo.sh` | **Passed** |
