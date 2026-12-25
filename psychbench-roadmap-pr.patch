@@ -1,0 +1,1372 @@
+diff --git a/IMPLEMENTATION_ROADMAP.md b/IMPLEMENTATION_ROADMAP.md
+new file mode 100644
+--- /dev/null
++++ b/IMPLEMENTATION_ROADMAP.md
+@@ -0,0 +1,96 @@
++# PsychBench implementation roadmap — interaction-aware, concept-bottleneck architecture
++
++**Status:** implementation plan for review; not a claim that planned features exist.
++**Baseline audited:** `main` at `d673e78950270669732931abb070759ad55c897f` (2026-12-25).
++**Architecture direction:** first-class interaction data model + evidence-grounded concept bottleneck + transparent decision layer.
++**Initial scope:** local/offline, English-first, synthetic fictional people, research and benchmark use only.
++
++This roadmap supersedes the older task ordering in `NEXT_AGENT_TASK.md` and `AGENT_PROMPT.md`. The previous v0.3.0 implementation brief remains useful as historical engineering context, but its task list must be reconciled with the current source before work starts. Read `reports/REPOSITORY_SOURCE_AUDIT.md` and `agent-instructions/README.md` first.
++
++## Project goal
++
++Build PsychBench as a research benchmark and local analysis system whose core capabilities are:
++
++1. Represent fictional people, communications, interactions, texts, propositions, claims, evidence and relationships without conflating their identities or roles.
++2. Extract explicit, inspectable concepts from candidate-visible content, with evidence, provenance, uncertainty and ontology version.
++3. Make downstream analytical decisions through an explicit concept bottleneck rather than an opaque path from raw text embeddings to conclusions.
++4. Discover cross-case and cross-interaction patterns while separating observations, hypotheses, human judgments and synthetic authoring controls.
++5. Improve concept definitions, predictors and decision rules through controlled experiments, human review and held-out evaluation.
++
++PsychBench is not a clinical diagnostic instrument, a real-person profiling service, or a decision system for consequential use. Synthetic profiles are generation controls, not psychological truth. A single text cannot establish permanent personality, diagnosis, enduring motivation or hidden intent.
++
++## Architecture overview
++
++```text
++Synthetic / approved source records
++        |
++        v
++Relational domain model
++  Person / Participant / Interaction / Message / Case
++        |
++        v
++Claims + evidence + provenance
++        |
++        v
++Versioned concept ontology and assertion store
++        |
++        v
++Local concept predictor (shared encoder + concept heads)
++        |
++        v
++Explicit concept bottleneck
++        |
++        v
++Task-specific relational / temporal decision heads
++        |
++        v
++Independent evaluator + human review
++        |
++        v
++Controlled improvement proposals (never hidden-test feedback)
++```
++
++The repository's two private SQLite stores, sanitized candidate exports, immutable runs, opaque task/text aliases, local llama.cpp adapter, annotation database, evaluation helpers and Harness² documentation are foundations to extend—not systems to replace wholesale.
++
++## Ordered work packages
++
++| Order | Work package | Main outcome | Depends on |
++|---|---|---|---|
++| 0 | Baseline verification and correctness repairs | Trustworthy v0.3.0 baseline, fixed defects, accurate status | None |
++| 1 | Architecture and versioned contracts | Agreed entity model, schemas, migration policy, concept interfaces | 0 |
++| 2 | Interaction-aware relational model | First-class communication events and participant roles | 1 |
++| 3 | Concept ontology and assertion contract | Versioned, evidence-grounded concepts independent of profiles | 1, 2 |
++| 4 | Synthetic interaction generator | Multiple auditable, interaction-aware generation families | 2, 3 |
++| 5 | Grouped splits and leakage audits | Valid person/scenario/template/generator/counterfactual holdouts | 2, 4 |
++| 6 | Annotation workflow and human pilot | Independent Track A/B/C records, assignments, adjudication, reliability | 3, 5 |
++| 7 | First local concept-bottleneck model | Baseline concept predictors with explicit intermediate outputs | 3, 6 |
++| 8 | Relational decision layer and interventions | Explainable claim/interaction comparisons, editable concepts | 2, 3, 7 |
++| 9 | Score A/B/C, calibration and statistical reports | Reproducible, source-separated evaluation | 5, 6, 7, 8 |
++| 10 | Controlled concept/harness self-improvement | Audited proposals, probes, acceptance and rollback | 9 |
++| 11 | Optional datasets and Harness² | Permission-aware adapters and pinned external integration | 9, 10 |
++| 12 | Security, packaging and release gates | Reproducible offline research release | All preceding work |
++
++Each package has a standalone coding-agent brief under `agent-instructions/`. Agents must implement only the assigned package and its prerequisite repairs, not opportunistically begin later phases.
++
++## Non-negotiable data and model rules
++
++- Store each interaction once. Link all participants by role; derive incoming/outgoing person views with queries rather than duplicate events.
++- Keep `speaker`, `sender`, `recipient`, `subject/target`, `reporter`, `observer` and `source of evidence` distinct. One entity may occupy multiple roles, but roles must not be inferred to be interchangeable.
++- Semantic similarity does not establish personal identity. Person resolution and claim-equivalence matching are separate, uncertainty-aware operations.
++- Use stable keyed pseudonyms for persistently linkable synthetic participants; use task-scoped aliases for candidate exposure. Do not reveal persistent person IDs to candidates.
++- Generic, anonymous or unknown participants are categories/placeholders, not fabricated people.
++- Platform, place and interaction type are independent attributes with separate provenance and uncertainty.
++- Keep profile-authoring controls (`profile_ontology.yaml`) separate from text-grounded concepts (`ontology.yaml`). No ontology crosswalk becomes Score B eligible merely because schemas validate.
++- Concept assertions must retain source, evidence, uncertainty, epistemic status, model/rule version and ontology version.
++- Downstream decisions must use the explicit concept representation. No hidden raw-text embedding bypass is permitted in the CBM decision path.
++- A human correction to a concept must be able to trigger deterministic recomputation of dependent decisions, with a trace of changed outputs.
++- Candidate and recursive improver processes never receive profiles, seeds, generation intent, evaluator code, human gold labels or locked-test labels.
++- All external models and inference remain local/loopback only unless the user separately approves a written cost and privacy preflight. No API calls, cloud provisioning, dataset downloads, fine-tuning, or real-person data collection are authorized by this roadmap.
++
++## Reuse policy
++
++Preserve and extend the existing immutable-run publisher, separated generation/oracle SQLite stores, HMAC aliases, six metadata conditions, strict task and prediction schemas, profile/text ontology separation, annotation database and provenance, llama.cpp adapter, evaluation/reliability/calibration helpers, and Harness² adapter contract. Add migrations and adapters; do not casually rewrite or invalidate v0.3.0 data. Historical runs remain immutable. Any migration operates on a copy or writes a new versioned artifact.
++
++## Definition of done
++
++A package is complete only when: implementation exists; schemas and migrations are versioned; positive and negative tests cover critical invariants; full existing tests still pass; docs and `IMPLEMENTATION_STATUS.md` match source; generated reports state sample sizes, denominators and limitations; and no privacy/oracle boundary is weakened. A passing unit suite is not evidence of research validity, construct validity or security certification.
+diff --git a/docs/ARCHITECTURE_INTERACTION_AND_CBM.md b/docs/ARCHITECTURE_INTERACTION_AND_CBM.md
+new file mode 100644
+--- /dev/null
++++ b/docs/ARCHITECTURE_INTERACTION_AND_CBM.md
+@@ -0,0 +1,138 @@
++# Interaction-aware data model and concept-bottleneck architecture
++
++**Status:** target architecture specification. It must be implemented incrementally through migrations and versioned schemas. It does not describe the current v0.3.0 schema.
++
++## 1. Design principles
++
++PsychBench represents recorded communications and claims as relational, evidence-bearing observations. A person is not a text; a text is not an interaction; a claim is not a psychological trait; semantic similarity is not identity. The architecture must preserve these distinctions in storage, annotation, inference and evaluation.
++
++The core is an interaction-aware relational model followed by an explicit concept bottleneck. The bottleneck represents what can be grounded in candidate-visible content. It must not be a thin explanation layer appended after an opaque decision.
++
++## 2. Logical entities
++
++### Person
++An individually linkable participant, fictional in the initial benchmark. The internal person key is stable within its approved identity scope. For real or externally sourced data, use a keyed pseudonymization service and a separately protected secret; do not put real identifiers in the research store. The project is not thereby authorized to ingest real-person data.
++
++### Participant entity
++A role-bearing entity in an interaction. It may resolve to a Person or represent a group, organization, system, unknown speaker, anonymous source or other non-person placeholder. Unknown/generic actors must not be assigned invented person identities.
++
++### Interaction
++One recorded communicative or interpersonal event. Examples: a direct message exchange, phone call, meeting, reported conversation, multi-party discussion. Store the event once.
++
++Suggested fields:
++- `interaction_id`, `interaction_type`, `event_time`/time interval and temporal precision;
++- `platform_id`, `place_id` or equivalent normalized values, each nullable and independently sourced;
++- context and provenance records;
++- source reliability, observation mode and uncertainty;
++- source dataset/run, lineage and content hashes.
++
++### Interaction participant
++A many-to-many relation between participant entities and interactions. Roles are explicit and repeatable: `sender`, `speaker`, `recipient`, `subject`, `reporter`, `observer`, `witness`, `mentioned_party`, `facilitator` or a versioned task-specific role. A person can hold multiple roles in one event. Multi-recipient messages and group interactions are supported.
++
++Do not make `sender` and `speaker` synonyms. The sender of a forwarded message may not be its original speaker; a reporter may describe an interaction they did not participate in; the subject of a claim may not receive the message.
++
++### Message / text
++A message or utterance belongs to an interaction and preserves sequence/order when known. Reuse the existing canonical text storage where appropriate, but add an explicit interaction-to-text relationship and speaker attribution. Do not duplicate source text merely to associate it with several interaction roles.
++
++### Case
++A research observation/task grouping one or more interactions, texts, evidence items and relevant context. A case is not itself a person or interaction. Existing candidate task envelopes remain sanitized projections of trusted cases.
++
++### Claim / proposition
++An atomic proposition explicitly expressed, reported, attributed, inferred or adjudicated from source material. It should link to its source text/evidence, interaction and case where applicable. Distinguish:
++- claim speaker/source (who asserted it);
++- proposition subject (who or what it is about);
++- recipient (who received the utterance);
++- reporter (who supplied the record);
++- evidence source (where the record came from).
++
++Preserve polarity, modality, temporality, conditionality, quotation/reporting status, scope and attribution. A claim can concern another person without being communicated to that person.
++
++### Evidence and provenance
++Evidence spans use zero-based, half-open Unicode code-point offsets as already specified by the current schemas. Evidence can also be non-text evidence with its own typed contract, but must not be fabricated when unavailable. Provenance records whether content was directly observed, supplied by a participant, reported by a third party, synthesized, imported or inferred.
++
++### Concept assertion
++A versioned assertion that a particular concept/value applies to a particular target entity, claim, text, interaction or case. It retains evidence links, uncertainty, epistemic status, source type, model/rule/human provenance and ontology version. Concept assertions are not raw ontology definitions and not gold truth by default.
++
++## 3. Relationship overview
++
++```text
++Person 1 --- * ParticipantEntity
++Interaction 1 --- * InteractionParticipant * --- 1 ParticipantEntity
++Interaction 1 --- * Message/Text
++Case * --- * Interaction
++Case 1 --- * Claim
++Claim * --- * Evidence
++Claim 1 --- * ConceptAssertion
++Interaction 1 --- * ConceptAssertion
++Person 1 --- * ConceptAssertion (only when the assertion is legitimately person-linked)
++```
++
++Implement many-to-many tables where real cardinality requires them. Avoid storing a JSON list as the only representation of relationships that need referential integrity, indexing or graph queries.
++
++## 4. Person-centric interaction views
++
++A single interaction row plus participant links should support:
++- a person's outgoing messages (person is sender/speaker);
++- a person's incoming messages (person is recipient);
++- claims made by the person;
++- claims about the person;
++- events reported by the person;
++- interactions observed but not participated in.
++
++These are views/queries over the same interaction record. Do not duplicate an event into two person records. Corrections to the interaction should be visible consistently to all linked participant views.
++
++## 5. Identity resolution and privacy
++
++Stable person linkage and semantic similarity are separate. A person may make semantically dissimilar statements; different people may make semantically similar statements. Never merge people because embeddings are close. Use stable keyed pseudonyms only for authorized linkage, and preserve unresolved identity as unresolved. Use task-scoped candidate aliases so candidate processes cannot correlate identities across benchmark exposures. Generic identities must use role/category placeholders, not fabricated Person rows.
++
++Do not reuse the run-specific HMAC key for long-lived person pseudonyms. Key scope, rotation, access and non-export rules must be documented. Secrets must not enter candidate manifests, logs, model prompts or source-controlled configuration.
++
++## 6. Platform, place and interaction type
++
++These are separate dimensions, not one free-text `context` field. A platform describes the communication channel/service; a place describes physical/virtual setting; an interaction type describes the kind of event. Each field may be unknown independently and must record provenance/confidence. Avoid treating the presence of a platform as evidence of location or interaction type.
++
++## 7. Concept bottleneck
++
++The model path is:
++
++```text
++visible text + allowed context
++  -> text encoder / local extractor
++  -> concept-specific predictions
++  -> explicit versioned concept assertions
++  -> relational/task-specific decision heads
++  -> structured conclusions + evidence + uncertainty
++```
++
++Concepts should be human-readable semantic units, not arbitrary embedding coordinates. A learned embedding may support concept prediction or candidate retrieval, but its dimensions must not be presented as interpretable psychological concepts unless separately operationalized and validated. Start with a manageable concept ontology and separate output heads; do not hardwire one vector dimension per emotion or assume a continuous latent axis has a psychological meaning.
++
++Downstream decision heads may consume concept values, distributions and declared relational features, but not secretly concatenate raw text embeddings. If a separate end-to-end baseline is tested, label it as a different model and use it as an ablation, not as the CBM implementation.
++
++## 8. Concept assertion contract
++
++Each assertion should include at least:
++- stable `assertion_id` and `target_type`/`target_id`;
++- `concept_id`, ontology version, value or categorical distribution;
++- epistemic status (`explicit`, `reported`, `strongly_implied`, `weak_or_ambiguous`, `derived`, `unknown`, `not_applicable`, as applicable);
++- evidence references (one or more exact spans or typed evidence refs);
++- support/contradiction/alternative evidence;
++- confidence and explicit calibration status;
++- source (`human`, `human_adjudication`, `model`, `rule`, `imported`, `derived`);
++- model/rule/prompt version and input hash;
++- timestamp and immutable revision/correction linkage.
++
++Do not set `calibrated=true` merely because a model emitted a numeric confidence. Preserve multiple plausible interpretations and human disagreement rather than overwriting them with a false consensus.
++
++## 9. Relational concepts
++
++Claim-to-claim comparisons should return a typed relation such as `equivalent`, `contradicts`, `entails`, `supports`, `weakly_related`, `same_event_different_account`, `different_scope`, `unclear` or `unmatched`. These labels require task-specific definitions. A difference in attribution, subject or temporal scope is not automatically a logical contradiction. For instance, two claims can be about the same subject but asserted by different speakers; or the same proposition can concern different time intervals without being contradictory.
++
++Use deterministic checks first (polarity, scope, subject, attribution and normalized structure), then local embedding retrieval to find candidate pairs, then a separate verifier or human adjudication to decide difficult semantic equivalence. Embedding similarity is retrieval evidence, not proof. Match one-to-one only where the task requires it; use a genuine global assignment algorithm or label a greedy heuristic honestly.
++
++## 10. Human intervention
++
++A human may edit an assertion, change its epistemic status, add/remove evidence, correct attribution, or mark it unresolved. The system must preserve the prior assertion and create an immutable correction event. Recompute every dependent decision, store before/after results and identify which concepts caused the change. The same concept state should yield the same downstream result under deterministic decision rules.
++
++## 11. Backward compatibility
++
++Do not rewrite historical v0.3.0 runs or silently infer interaction participants that are not present in legacy data. Provide explicit schema versions and migrations for persistent databases. Legacy text-only cases can remain valid with no interaction record or with a clearly marked synthetic wrapper only when justified; never invent sender/recipient/relationship facts. Candidate schema changes require a versioned envelope and migration tests. Keep the existing candidate whitelist strict.
+diff --git a/reports/REPOSITORY_SOURCE_AUDIT.md b/reports/REPOSITORY_SOURCE_AUDIT.md
+new file mode 100644
+--- /dev/null
++++ b/reports/REPOSITORY_SOURCE_AUDIT.md
+@@ -0,0 +1,104 @@
++# PsychBench v0.3.0 source audit
++
++**Audited repository:** `MartianLizard/psych_harness2_project_v0.3.0`
++**Branch/ref:** `main`
++**Commit inspected:** `d673e78950270669732931abb070759ad55c897f`
++**Audit type:** source/documentation/test inspection
++**Runtime test execution:** not performed as part of this audit.
++
++This report separates source presence from tested behavior. A function, schema or test file proves only that source/test content exists; it does not prove that the full runtime path works or that a feature is research-valid.
++
++## 1. Areas inspected
++
++Reviewed project handoff, decisions, implementation status, coding-agent brief, next-agent task, agent prompt, benchmark specification, synthetic data design, scoring/validation, annotation protocol, hybrid annotation architecture, datasets/provenance, security/governance, Harness² integration, schemas, YAML configuration, generator and generation backends, SQLite annotation database, annotation pipeline/runs/aggregation, local model adapter, semantic matching, split utilities, evaluator, reliability/calibration helpers, CLI, isolation script and relevant tests.
++
++## 2. Implemented foundations found in source
++
++- Immutable run staging/publication and refusal to overwrite existing run paths.
++- Separate private generation and oracle SQLite stores, plus sanitized candidate task JSON.
++- HMAC task aliases and task-scoped text aliases stored with private linkage.
++- Paired metadata conditions: `text_only`, `minimal`, `contextual`, `incomplete`, `noisy`, `misleading`.
++- Strict candidate task and prediction schemas; exact evidence-span validation against task text.
++- Local-only configuration checks and a rootless Podman single-task isolation starter.
++- Separate profile-authoring and text-grounded ontology files and a provisional crosswalk.
++- Versioned generation stage contracts and two deterministic fixture backends; these are not integrated into the main smoke generator.
++- SQLite annotation database at migration version 3 with annotations, evidence spans, verification records, reviews, provenance, assignments, adjudication tasks and model batch results.
++- Append-only JSONL annotation records, private deterministic oracle annotation export, deterministic evidence verification, aggregation/review queue primitives.
++- Loopback-only llama.cpp adapter with JSON/schema checks and a separate verifier request path.
++- Reliability helpers including Cohen/Fleiss kappa, Krippendorff alpha, span agreement and bootstrap confidence intervals.
++- Calibration helpers including Brier score, reliability bins, risk/coverage, temperature scaling and isotonic fitting.
++- Claim-matching primitives: deterministic matching, an embedding interface, hash-fixture embeddings, candidate retrieval and one-to-one greedy matching.
++- Offline Score A fixture evaluator and separate full-pipeline metric helpers.
++- CLI entry points for generation, validation, splits, annotation, local model test, verification batch, claim evaluation and Score A.
++
++## 3. Concrete source-level defects or limitations to address
++
++### 3.1 Missing interaction model
++
++The generation database currently contains `persons`, `scenarios` and `texts`; the oracle store contains profiles, generation intents, task linkage and metadata audit. There is no first-class interaction table, participant-role relation, message/utterance-to-interaction relation, or structured sender/recipient/reporter roles. Current claim schemas have speaker/target-like fields but no complete communication participant graph.
++
++### 3.2 Subject/speaker conflation in claim matching
++
++`semantic_matching.canonical_claim()` sets `subject` from `claim.subject`, then attribution speaker, then `claim.speaker`. This fallback can conflate the proposition's subject with who said it. The model contract should preserve speaker/source, proposition subject, recipient and reporter as distinct fields.
++
++### 3.3 Overbroad contradiction classification
++
++`deterministic_match()` treats different subject, attribution or temporal scope as contradiction. These conditions may mean different claims, different scopes or different sources; they are not necessarily logical contradictions. Return separate mismatch dimensions and assign contradiction only when the proposition and scope are genuinely incompatible under an explicit rule.
++
++### 3.4 Matching algorithm naming/behavior
++
++`maximum_weight_matching()` is a sorted greedy selection, not a global maximum-weight bipartite assignment. `strict_evaluation()` also evaluates each prediction independently and can count multiple predictions against the same reference. Implement a true global assignment where one-to-one matching is needed, or rename the heuristic and test its limitations. The current CLI uses deterministic hash embeddings and records `semantic_verifier: not_implemented`; do not describe this as learned semantic equivalence.
++
++### 3.5 Grouped split strategies are not genuine holdouts
++
++In `splits.build_grouped_split()`, the `scenario_held_out`, `template_held_out` and `generator_held_out` branches use a fallback based on `MIN(scenario_id)` grouped by person. They do not use true scenario-family, template-family or generator-family lineage. These options must fail closed or be disabled until their actual group keys are stored and validated. Add oversized connected-component/infeasibility reporting and exact/near-duplicate cross-split checks.
++
++### 3.6 Annotation source hash and schema validation
++
++`AnnotationDatabase.submit_annotation()` computes `raw_hash` from the submitted annotation and stores it in the `input_text_hash` column. That field should represent the candidate-visible task input; store a separate submission/output hash. The persistence boundary also validates spans and confidence but does not validate the complete applicable annotation schema before insertion. Add exact input hashes and schema validation tests.
++
++### 3.7 Assignment design
++
++The CLI assignment path gives every task to every provided annotator. The plan requires balanced incomplete-block assignment so a rater is not exposed to multiple paired variants of the same family. Add family-aware allocation and test condition balance and repeated-family exclusion.
++
++### 3.8 Verifier provenance
++
++`deterministic_verify_annotation()` creates a record with source `llm_verifier` even though the implementation is deterministic code. This misrepresents independence and may affect aggregation. Use a distinct source such as `deterministic_rule_verifier` and keep machine, human and adjudication sources separate.
++
++### 3.9 Score A scope
++
++`evaluator.score_a_offline()` currently computes macro-F1 over category sets per task, so multiple same-category claims collapse to one category. Unsupported-claim detection is exact claim-text comparison; it does not perform human semantic adjudication. Score B/C are emitted as `null`. The function is a useful fixture evaluator, not complete Score A. Add atomic claim matching, multi-label/category and claim-level vectors, attribution/negation/time metrics, calibration, disagreement handling and trusted evaluator separation.
++
++### 3.10 Calibration report row alignment
++
++The current CLI filters out confidence-null records to build `probabilities`, then truncates the original correctness-label list to the number of probabilities. If missing-confidence rows occur in the middle, labels may no longer correspond to their probabilities. Build paired `(label, probability)` records in one filter operation and test missing values at first/middle/last positions. Keep abstention analysis on all records.
++
++### 3.11 Generation backends and declared effects
++
++`generation_backends.py` defines stage contracts, curated/structural deterministic fixtures and descriptive profile-effect declarations. They are not wired into the main `generate()` path, and the declared probabilities/effects must be verified against actual generated samples. Keep the smoke generator explicitly a smoke fixture; do not promote authoring intent to Score A gold.
++
++### 3.12 Current tests and runtime
++
++The repository contains tests for many primitives, including generation, annotation DB, split, matching, evaluator, local-model mocks, reliability and calibration fitting. This audit did not execute those tests, the repository verification script, shell checks or Podman/real-server integration. The PR author/agent must run them before marking baseline repairs complete and record exact results.
++
++## 4. Status-document corrections
++
++The current `IMPLEMENTATION_STATUS.md` is not fully synchronized with the source: it describes Krippendorff alpha, calibration fitting and some pipeline/evaluator helpers as pending even though source functions and tests exist. Conversely, the presence of these primitives does not mean they are wired end-to-end. Update it to distinguish:
++
++- implemented function/module;
++- tested unit behavior;
++- CLI exposure;
++- complete end-to-end workflow;
++- research validation status.
++
++Use `docs/ROADMAP_INTERACTION_CBM.md` (or the root `IMPLEMENTATION_ROADMAP.md`) and the agent briefs as the current implementation plan. Do not claim a feature is complete merely because one of these rows exists.
++
++## 5. Explicitly not verified by this audit
++
++- Whether `pytest`, `scripts/verify_repo.py`, shell syntax checks or every CLI command currently pass.
++- Real llama.cpp server operation.
++- Actual Podman isolation or adversarial escape resistance.
++- Research validity, human annotation reliability on a real pilot, synthetic realism or construct validity.
++- Correctness of all SQL migration paths on existing long-lived databases.
++- Harness² compatibility or any upstream integration.
++- Permissions or licence status of third-party datasets.
+diff --git a/agent-instructions/README.md b/agent-instructions/README.md
+new file mode 100644
+--- /dev/null
++++ b/agent-instructions/README.md
+@@ -0,0 +1,50 @@
++# PsychBench coding-agent instruction set
++
++These briefs divide the roadmap into bounded implementation assignments. They are intended to be used with a local coding agent working in this repository. Do not give an agent only one task file without also requiring it to read the common rules below.
++
++## Required reading order
++
++1. Root `IMPLEMENTATION_ROADMAP.md`.
++2. `reports/REPOSITORY_SOURCE_AUDIT.md`.
++3. `DECISIONS.md`, `IMPLEMENTATION_STATUS.md` and `AGENT_HANDOFF.md`.
++4. `docs/ARCHITECTURE_INTERACTION_AND_CBM.md`.
++5. The specific numbered instruction file for the assigned work package.
++6. Existing schemas, code and tests named in that brief.
++
++## Shared rules for every agent
++
++- Work only on the assigned package and direct prerequisites. Do not start future phases early.
++- Inspect the actual source and tests before editing. The roadmap is design intent, not evidence that a feature exists.
++- Preserve the existing v0.3.0 foundation and all user data. Never overwrite immutable runs or existing annotation/oracle stores. Use migrations and new versioned artifacts.
++- Keep synthetic profile controls, text-grounded annotations, blind-reader impressions, machine predictions and human adjudications in separate tracks.
++- Do not infer identity or merge Person records from semantic similarity. Unknown/generic participants are role/category placeholders, not invented people.
++- Keep speaker, sender, recipient, subject/target, reporter and observer roles distinct.
++- Do not infer hidden mental states or enduring traits from behavior alone. No diagnosis or consequential profiling.
++- Candidate processes receive only strict candidate-visible payloads. Never expose profile data, seeds, generator prompts, intent, hidden linkage, evaluator code, human gold labels or locked-test labels.
++- All model inference must remain local/loopback. No paid/hosted APIs, cloud, fine-tuning, external dataset downloads, terms acceptance, real-person data or public endpoint without separate explicit user approval and preflight.
++- A model-emitted confidence is not calibrated by default.
++- Add positive and negative tests, including adversarial fixtures for data boundaries. A schema-valid output is not necessarily semantically supported.
++- Update `IMPLEMENTATION_STATUS.md`, `DECISIONS.md` where decisions changed, and a concise implementation report. State what was executed versus what was only added.
++- Run the full existing test suite and repository verification after changes. Do not report tests as passing unless actually run.
++
++## Work-package index
++
++| Brief | Work package | Required outcome |
++|---|---|---|
++| `00-baseline-audit-and-repairs.md` | Baseline and correctness | Run existing checks; fix confirmed defects and stale status |
++| `01-architecture-contracts-and-migrations.md` | Contracts | Versioned contracts and migration policy |
++| `02-interaction-aware-data-model.md` | Relational model | Interaction, participant roles, messages, claims and views |
++| `03-concept-ontology-and-assertions.md` | Concepts | Ontology and concept assertion schema/store |
++| `04-annotation-workflow.md` | Annotation | Family-aware assignments, human tracks, corrections and reliability |
++| `05-synthetic-interaction-generator.md` | Generation | Interaction-aware, staged, multi-family synthetic data |
++| `06-grouped-splits-and-leakage.md` | Data splits | Genuine lineage-aware holdouts and audit reports |
++| `07-concept-bottleneck-model.md` | CBM | Local concept predictors with explicit bottleneck |
++| `08-decision-layer-and-interventions.md` | Decisions | Relational inference, explanations and human interventions |
++| `09-evaluation-and-calibration.md` | Evaluation | Complete A/B/C and CBM reports with statistics |
++| `10-controlled-self-improvement.md` | Improvement | Proposal/probe/accept/reject loop with held-out protection |
++| `11-optional-integrations-and-data-governance.md` | Integrations | Dataset adapters/Harness² only after evidence and approval |
++| `12-security-packaging-and-release.md` | Release | Adversarial security, reproducible packaging and gates |
++
++## Execution discipline
++
++Complete packages in numeric order unless the project owner explicitly changes dependencies. A package should end with a report listing: files changed, migration/schema versions, tests added, commands actually executed and their results, remaining risks, and the next package's prerequisites. Keep pull requests small enough to review; large multi-package changes should be split at the work-package boundaries.
+diff --git a/agent-instructions/00-baseline-audit-and-repairs.md b/agent-instructions/00-baseline-audit-and-repairs.md
+new file mode 100644
+--- /dev/null
++++ b/agent-instructions/00-baseline-audit-and-repairs.md
+@@ -0,0 +1,44 @@
++# Agent 00 — verify and repair the v0.3.0 baseline
++
++## Objective
++
++Establish an executable, accurately documented baseline before extending the architecture. This package is source-informed by `reports/REPOSITORY_SOURCE_AUDIT.md`; confirm every finding against the current checkout rather than assuming it remains valid.
++
++## Required actions
++
++1. Read the shared agent rules and audit report.
++2. Run `python -m pytest -q`, `python scripts/verify_repo.py`, and `bash -n scripts/run_candidate_isolated.sh scripts/run_local_demo.sh`.
++3. Generate a fresh run under a new path; validate it; inspect candidate JSON, private/oracle SQLite schemas, permissions and foreign-key integrity. Never inspect by mounting private data into a candidate process.
++4. Run relevant CLI help and offline annotation/evaluation fixtures. Run real llama.cpp and Podman tests only when local dependencies are already available; do not download them.
++5. Correct confirmed source-level defects below with regression tests.
++
++## Required repair candidates
++
++- **Input hash:** in `AnnotationDatabase.submit_annotation()`, do not store the submitted annotation hash in `input_text_hash`. Calculate the canonical task-input hash from the stored candidate-visible task and store a separate submission/output hash or provenance hash.
++- **Schema enforcement:** validate the full appropriate annotation/verifier record against Draft 2020-12 schemas before persistence; retain referential/span checks.
++- **Claim roles:** separate proposition subject from speaker/source, recipient, reporter and observer. Remove `subject <- speaker` fallback.
++- **Contradiction semantics:** return independent mismatch dimensions; do not call attribution or time-scope mismatch a logical contradiction without a rule establishing incompatibility.
++- **Matching:** replace greedy `maximum_weight_matching()` with a true global maximum-weight bipartite assignment where one-to-one matching is required, or rename the implementation and do not claim optimality. Prevent multiple predicted claims from counting as matches to the same reference in strict evaluation.
++- **Splits:** disable/fail closed for scenario/template/generator holdout strategies until their respective lineage IDs are actually available. Do not label scenario-derived fallback as template or generator holdout.
++- **Verifier provenance:** deterministic rule verification must not be labelled `llm_verifier`; preserve independent source types.
++- **Calibration CLI:** filter correctness labels and probabilities together; preserve all rows for abstention analysis.
++- **Status inventory:** distinguish function presence, unit testing, CLI exposure, end-to-end integration and research validation. Krippendorff alpha and calibration-fitting helpers exist in source; their complete CLI/workflow integration may still be partial.
++
++## Constraints
++
++Do not change the candidate task contract, profile/text ontology separation, immutable run publication, HMAC aliasing or six metadata conditions except to fix a proven defect. Do not mutate historical run directories. Do not promote the deterministic hash embedding fixture to a learned semantic model.
++
++## Acceptance criteria
++
++- All original tests pass or any pre-existing failure is documented and isolated.
++- New tests reproduce each repaired bug before/after.
++- The complete repository verification and shell syntax checks pass.
++- A newly generated run validates and its candidate export contains only allowed fields.
++- Annotation persistence proves `input_text_hash` matches the task input, not submission content.
++- Strict and hybrid claim metrics cannot double-count a reference claim.
++- Unsupported split strategies fail closed until true lineage exists.
++- `IMPLEMENTATION_STATUS.md` accurately reports implementation, tests, CLI and end-to-end status.
++
++## Deliverables
++
++Code, regression tests, an updated implementation status and `reports/BASELINE_REPAIR_REPORT.md` with commands and actual outputs. Do not begin the interaction schema until this package is reviewed.
+diff --git a/agent-instructions/01-architecture-contracts-and-migrations.md b/agent-instructions/01-architecture-contracts-and-migrations.md
+new file mode 100644
+--- /dev/null
++++ b/agent-instructions/01-architecture-contracts-and-migrations.md
+@@ -0,0 +1,43 @@
++# Agent 01 — architecture contracts and migration design
++
++## Objective
++
++Translate the interaction-aware and concept-bottleneck target architecture into versioned, testable contracts before adding implementation behavior.
++
++## Scope
++
++- Read `docs/ARCHITECTURE_INTERACTION_AND_CBM.md` and the existing schema/database layout.
++- Document the logical entity relationship graph and cardinalities.
++- Define versioning for relational records, JSON schemas, ontology and candidate task envelopes.
++- Specify how legacy v0.3.0 text-only records remain valid without inventing interaction participants.
++- Define migration policy for generation DB, oracle DB and annotation DB separately.
++- Establish schema compatibility tests and migration fixtures.
++
++## Required design contracts
++
++At minimum specify Person, ParticipantEntity, Interaction, InteractionParticipant, Message/Text, Case, Claim, Evidence, ConceptAssertion and provenance. Distinguish internal stable identity keys from task-scoped candidate aliases. Keep profile authoring records in the oracle store and text-grounded assertions separate.
++
++For roles, define distinct values for sender, speaker, recipient, subject, reporter and observer. Support one person occupying multiple roles and multiple recipients. Generic/unknown actors must not require a Person row.
++
++Define a typed set of relation labels for claim comparison. Do not conflate equivalent, contradictory, same-event-different-account, different-scope, weakly-related and unknown.
++
++## Migration rules
++
++- Never rewrite original immutable generation runs.
++- Never infer a missing speaker, recipient or interaction from text alone during migration.
++- Prefer additive schema changes and explicit `schema_version` fields.
++- Back up annotation DBs before migration; test migration from every supported old version.
++- Keep source text immutable; revisions are append-only correction or transformation records.
++- Preserve foreign-key integrity and explicit indexes for query patterns.
++
++## Acceptance criteria
++
++- Every entity and relationship has a schema/contract and a clear owner database.
++- A migration plan explains old-to-new compatibility and unresolved legacy fields.
++- JSON schemas validate under Draft 2020-12 and fixtures include unknown, null, multi-role and multi-recipient cases.
++- No circular dependency forces person identity into candidate payloads.
++- No implementation is declared complete solely because the schema exists.
++
++## Deliverables
++
++`docs/ARCHITECTURE_INTERACTION_AND_CBM.md` refined if necessary, an ER diagram, schema files, migration design note, and tests for schema validation/migration planning. Do not build the model in this package.
+diff --git a/agent-instructions/02-interaction-aware-data-model.md b/agent-instructions/02-interaction-aware-data-model.md
+new file mode 100644
+--- /dev/null
++++ b/agent-instructions/02-interaction-aware-data-model.md
+@@ -0,0 +1,56 @@
++# Agent 02 — first-class interaction-aware data model
++
++## Objective
++
++Implement the relational data model so communications between known participants are represented once and visible through each participant's incoming/outgoing relationship views.
++
++## Required entities and relationships
++
++Implement the contracts from Agent 01: Interaction, ParticipantEntity, InteractionParticipant, Message/Text linkage, Case, Claim, Evidence and provenance. Use normalized tables for relationships that require joins, integrity or graph analysis. Extend existing `persons`, `texts`, cases/task linkage or claims only where that preserves the current architecture.
++
++Store one interaction once. The participant relation links each entity with a role. A single event may contain multiple messages and claims. A claim should link to the text/message from which it was asserted, the interaction/case, speaker/source, proposition subject and other relevant attributions.
++
++## Role separation
++
++Never conflate:
++- sender of the transmission;
++- original speaker/author of the statement;
++- recipient/addressee;
++- person the proposition is about;
++- person who reported the event;
++- person who observed it;
++- source document or system that supplied the evidence.
++
++A forwarded message may have a sender different from its original speaker. A claim about Person B may be sent to Person C. A third party may report an interaction they did not witness. The schema must represent these cases without ambiguity.
++
++## Person identity and privacy
++
++Use persistent keyed pseudonyms only where stable linkage is authorized. The pseudonymization key is separate from task/text alias keys, protected, not logged and not candidate-visible. Candidate aliases remain scoped to the task exposure. Do not merge people by embedding similarity. Do not fabricate identities for anonymous, unknown, group or system participants; use typed non-person placeholders.
++
++## Context dimensions
++
++Implement platform, place and interaction type as separate optional fields/relations. Each carries its own provenance, uncertainty and source. Absence of one must not cause another to be inferred.
++
++## Person-centric queries
++
++Provide tested queries/views for outgoing messages, incoming messages, claims made by a person, claims about a person, reported interactions and observed-but-not-participated interactions. All views must resolve to the single canonical interaction and message records, not duplicated events.
++
++## Candidate export
++
++Extend the candidate task envelope only through a schema version. Publish only minimum necessary context and task-scoped opaque participant aliases. Never expose persistent person pseudonyms, internal interaction IDs, cross-case linkage, oracle IDs, hidden profile or private provenance.
++
++## Acceptance tests
++
++- A says something to B: one interaction row, A has outgoing view, B has incoming view.
++- A claim made by A to B is linked to the communication event and source text.
++- A third-party reporter is distinct from speaker and recipient.
++- Subject can differ from speaker, sender and recipient.
++- Multi-party, multi-message and multi-recipient interactions work.
++- Unknown/group participants do not create fabricated people.
++- The same interaction is not duplicated in participant views.
++- Candidate serialization contains no stable cross-task identity and no private fields.
++- Foreign keys, migrations and query indexes are tested.
++
++## Deliverables
++
++Versioned migrations, data-access/query layer, candidate export updates if required, tests and `reports/INTERACTION_MODEL_IMPLEMENTATION.md`. Do not add a CBM or semantic matching model here.
+diff --git a/agent-instructions/03-concept-ontology-and-assertions.md b/agent-instructions/03-concept-ontology-and-assertions.md
+new file mode 100644
+--- /dev/null
++++ b/agent-instructions/03-concept-ontology-and-assertions.md
+@@ -0,0 +1,49 @@
++# Agent 03 — concept ontology and assertion storage
++
++## Objective
++
++Create a versioned, evidence-grounded concept ontology and persistent assertion contract that can serve as the explicit intermediate representation for the CBM.
++
++## Ontology requirements
++
++Extend the existing text-grounded `data/ontology.yaml`; do not merge it with `data/profile_ontology.yaml`. Keep the latter as private synthetic authoring controls. The ontology must represent concepts relevant to communication structure, proposition content, expressed affect/appraisal, social content, attribution, evidence and epistemic status.
++
++Every concept definition must include:
++- immutable/stable concept ID and version;
++- preferred name, definition and scope;
++- positive examples, counterexamples and boundary notes;
++- applicable target/entity types;
++- allowed values/cardinality;
++- required evidence policy;
++- epistemic status policy;
++- parent/child and related-concept links where justified;
++- deprecation/replacement behavior.
++
++Do not equate expressed affect with actual inner state. Do not make a profile control a text label. Do not add diagnoses or infer enduring traits from a single text.
++
++## Concept assertion
++
++Create a separate versioned schema and persistence model for assertions over claims, texts, interactions, cases and, only where appropriate, persons. Include concept ID/value or distribution, target reference, epistemic status, evidence/contradiction links, alternatives, uncertainty, confidence/calibration status, source type, model/rule/human provenance, input hash and ontology version.
++
++Support multiple competing assertions. Do not overwrite a model assertion with a human correction; append a correction/adjudication linked to the prior record. A numeric confidence is uncalibrated unless calibration is demonstrated on held-out data.
++
++## Relational concept types
++
++Define typed comparisons such as `equivalent`, `contradicts`, `supports`, `entails`, `related`, `same_event_different_account`, `different_scope`, `unknown`. Treat relation direction and symmetry explicitly. Attribution mismatch or temporal mismatch alone is not a contradiction.
++
++## Storage and compatibility
++
++Reuse annotation provenance and the existing database migration framework where appropriate. Keep concept definitions versioned separately from assertion records. Historical assertions must retain the ontology version used at prediction time. Candidate tasks expose only concepts allowed by the assigned schema/task, never hidden profile concepts.
++
++## Acceptance criteria
++
++- Ontology and assertion schemas validate automatically.
++- Cross-references, cycles, unknown concept IDs and deprecated IDs are tested.
++- Every nontrivial model/human assertion can be traced to evidence or explicitly marked unsupported/unobservable.
++- Human alternatives and counterevidence are representable.
++- A changed ontology version does not silently reinterpret old annotations.
++- Profile/text crosswalk remains ineligible for Score B until separate research approval.
++
++## Deliverables
++
++Ontology v1, assertion schema, DB migration, validator, examples, migration policy and tests. Do not train a model in this package.
+diff --git a/agent-instructions/04-annotation-workflow.md b/agent-instructions/04-annotation-workflow.md
+new file mode 100644
+--- /dev/null
++++ b/agent-instructions/04-annotation-workflow.md
+@@ -0,0 +1,43 @@
++# Agent 04 — human and machine annotation workflow
++
++## Objective
++
++Complete the portable, auditable annotation workflow around the new interaction and concept contracts while preserving the existing SQLite history and provenance design.
++
++## Annotation tracks
++
++1. **Track A — text-grounded:** sees only the candidate-visible task payload and metadata condition. It defines Score A reference content.
++2. **Track B — profile realization:** a separate panel compares private synthetic authoring intent/profile to generated content, including absent, contradicted, ambiguous and non-assessable outcomes. Never Score A gold.
++3. **Track C — blind reader impression:** sees candidate-visible input only. It measures perceived characterization, not inner truth.
++
++Machine primary predictions, deterministic verifiers, human annotation, adjudication and derived outputs remain separate source types. A deterministic rule verifier must not be called an LLM verifier.
++
++## Assignment system
++
++Replace all-raters-see-all-variants assignment with a balanced incomplete-block design. Prevent an annotator from seeing more than one paired metadata condition or counterfactual member of the same canonical case family where the protocol requires blinding. Balance annotator load, condition exposure and task-family exposure. Use deterministic randomization with private reproducible seed references. Store assignments and completion status.
++
++## Submission and correction
++
++Validate complete schemas, task IDs, ontology IDs, evidence span offsets and quote equality before persistence. Store the hash of the actual candidate-visible input separately from the hash of the annotation submission. Preserve raw submission, normalized output and rejection record. Corrections create new immutable annotation versions. Adjudication references source annotation IDs and must not overwrite individual judgments.
++
++## Annotation content
++
++Preserve explicit/inferred status, speaker/source, proposition subject, recipient when relevant, reporter, polarity/negation, modality, hypotheticals, quoted/reported speech, temporal scope, alternatives, support level, evidence spans, counterevidence and uncertainty. Unknown and insufficient evidence are valid.
++
++## Reliability and wellbeing
++
++Operationalize percent agreement, Krippendorff alpha or justified alternatives, span agreement, prevalence, per-label uncertainty, cluster/bootstrap confidence intervals, disagreement reason codes and drift. Do not invent thresholds before the pilot. Provide content warnings and opt-out for potentially offensive social-bias material. Do not ask annotators to disclose personal psychological experiences.
++
++## Acceptance criteria
++
++- Assignment unit tests prove paired variants are not assigned together to one rater under the approved design.
++- At least two independent Track A annotations per pilot item; third ratings/adjudication by preregistered rules.
++- Track A cannot access profile/intent/seed/Track B output.
++- Unicode code-point offsets validate for accents, punctuation and emoji.
++- Submission/input hashes are correct and distinct.
++- Revisions and adjudications are append-only and traceable.
++- Reliability report includes denominators, missingness, prevalence and confidence intervals where supported.
++
++## Deliverables
++
++Assignment allocator, import/export/validation CLI, updated migrations, schemas, reliability reports, pilot protocol and tests. Build a web UI only after the manual workflow survives a pilot.
+diff --git a/agent-instructions/05-synthetic-interaction-generator.md b/agent-instructions/05-synthetic-interaction-generator.md
+new file mode 100644
+--- /dev/null
++++ b/agent-instructions/05-synthetic-interaction-generator.md
+@@ -0,0 +1,44 @@
++# Agent 05 — interaction-aware synthetic generator
++
++## Objective
++
++Extend the current smoke generator into a staged, reproducible, multi-family synthetic generator that creates fictional people, interactions and messages while preserving the original smoke backend as a regression fixture.
++
++## Stages
++
++Implement independently testable, versioned stages for profile sampling, scenario sampling, short-term state sampling, interaction planning, message/utterance generation, claim/attribution scaffolding, metadata generation, condition transformations, leakage auditing and human-review export. Derive deterministic random streams from master seed, stage ID and stable canonical entity ID; changing one stage must not perturb unrelated streams.
++
++## Interaction families
++
++Include one-to-one messages, multi-party conversations, reported/quoted speech, forwarded messages, conflicting participant accounts, repeated exchanges, interactions with unknown participants, and same-event/different-interpretation cases. Record interaction role assignments privately with explicit provenance. Generate multiple claims per interaction and allow claims to concern participants who are not the speaker or recipient.
++
++## Profile effects
++
++For each profile control, define how it may influence intention planning and/or language, with a measured realization probability, observable manifestations, counterevidence, non-realization and non-identifiability. Do not use one trait-to-one-phrase templates. Sample neutral profiles, multiple competing concerns, ambivalence, changing state, low disclosure, absent expression and contradictory text. Profile values are hidden authoring controls, not labels for Track A or Score A.
++
++## Generator families
++
++Retain current smoke backend. Integrate the existing curated and structural fixture families, then add a genuinely different family only when its output behavior can be tested. Human-authored seed text is a quality constraint, not gold annotation unless independently annotated. Keep all prompts, seeds, family IDs and authoring controls in private provenance.
++
++## Context and metadata
++
++Generate platform, place and interaction type independently. Add noisy/misleading/incomplete transformations only as paired variants of the same canonical interaction/text and preserve the true/visible values and transformation audit in oracle storage. Condition names and family linkage must never reach candidates.
++
++## Sampling and lineage
++
++Use versioned constrained stratification after a pilot plan; include same profile/different wording, different profile/similar wording, same text/different hidden profile, same person/different state, same scenario/different profile, counterfactuals and neutral controls. Track parent lineage and near duplicates. Timestamp difference alone does not establish independent observations.
++
++## Acceptance criteria
++
++- Existing smoke tests remain unchanged or are deliberately migrated with equivalent guarantees.
++- Same seed yields reproducible canonical content hashes.
++- Each generation family has versioned provenance and tests.
++- Profile effects match measured behavior rather than declarations only.
++- Interaction participants/roles and claims have referential integrity.
++- Candidate exports remain schema-whitelisted and task-scoped.
++- Counterfactual families are queryable privately and never cross locked splits.
++- Human pilot confirms naturalness, non-identifiability and intended/unintended realization before research use.
++
++## Deliverables
++
++Integrated generator backends, stage contracts, sampling config, interaction fixtures, human-review export, leakage tests and a generation datasheet. No model download or cloud generation.
+diff --git a/agent-instructions/06-grouped-splits-and-leakage.md b/agent-instructions/06-grouped-splits-and-leakage.md
+new file mode 100644
+--- /dev/null
++++ b/agent-instructions/06-grouped-splits-and-leakage.md
+@@ -0,0 +1,37 @@
++# Agent 06 — grouped splits, deduplication and leakage audit
++
++## Objective
++
++Replace placeholder split strategies with genuine lineage-aware holdouts and produce machine-readable plus human-readable leakage reports.
++
++## Required splits
++
++Support separate evaluation tracks for person-held-out, scenario-family-held-out, template-family-held-out, generator-family-held-out and counterfactual-family-held-out. Keep all texts for a linked person together in person-generalization tracks; keep paired metadata variants and parent conversation fragments together; preserve external dataset official splits where applicable. Do not force all constraints into one partition if connected components make it infeasible—report component sizes and infeasibility.
++
++## Important baseline repair
++
++Current `splits.build_grouped_split()` uses a fallback based on the minimum scenario ID per person for scenario/template/generator strategy names. This is not a valid implementation of those strategies. Disable unsupported strategies until real lineage is stored; never silently relabel fallback assignments as template/generator holdouts.
++
++## Leakage controls
++
++Audit exact and near-duplicate texts, person and case-family crossings, scenario/template/generator/counterfactual lineage, prompt/template fingerprints, profile/intent/seed/condition fields in candidate payloads, stable IDs shared across paired exposures, hidden metadata in paths/logs/environment, and domain/genre/name/occupation/context shortcuts. Include text-only, metadata-only, artifact-only, shuffled-text and profile-permutation baselines.
++
++A warning is not a passed audit. Each finding needs severity, code, count, hashes/opaque identifiers, examples where safe, and remediation. Never include secret profile values in candidate-visible reports.
++
++## Locked test
++
++Create an immutable split manifest bound to canonical dataset hash, split code/config version and private seed reference. Candidate/improver cannot read locked labels, profile data or per-example evaluation traces. Aggregate development feedback may be used only under a separately documented policy and sufficient minimum-cell sizes.
++
++## Acceptance criteria
++
++- Positive and negative fixtures prove every split grouping constraint.
++- Scenario/template/generator holdout uses the actual corresponding lineage IDs.
++- Paired variants cannot cross partitions.
++- Person-linked longitudinal texts cannot cross person holdout partitions.
++- Duplicate and near-duplicate checks work across all partitions.
++- Oversized components/infeasible requested splits are reported, not silently relaxed.
++- Locked-test immutability and access boundaries are tested.
++
++## Deliverables
++
++Split manifest schema, grouping implementation, leakage audit reports, negative fixtures and updated status documentation. Do not train models in this package.
+diff --git a/agent-instructions/07-concept-bottleneck-model.md b/agent-instructions/07-concept-bottleneck-model.md
+new file mode 100644
+--- /dev/null
++++ b/agent-instructions/07-concept-bottleneck-model.md
+@@ -0,0 +1,46 @@
++# Agent 07 — first local Concept Bottleneck Model
++
++## Objective
++
++Implement the first local CBM prototype only after the ontology, concept assertion contract and human-labelled pilot data exist.
++
++## Model architecture
++
++```text
++candidate-visible text/context
++  -> shared local encoder or local extractor
++  -> concept-specific prediction heads
++  -> explicit concept distribution/assertion layer
++  -> task-specific decision heads (implemented in Agent 08)
++```
++
++The explicit concept layer is the bottleneck, not an after-the-fact explanation. The downstream head must not access the raw encoder representation or raw text embedding through an alternate path. An end-to-end model may be retained as a separate baseline/ablation, not called the CBM.
++
++## Initial baselines
++
++Compare deterministic concept rules, frozen local LLM structured extraction, frozen text encoder with small supervised concept heads when sufficient human labels exist, and retrieval of adjudicated examples. Use the existing loopback llama.cpp adapter; no hosted APIs. Do not fine-tune as a prerequisite.
++
++## Concept prediction output
++
++For every concept prediction, produce target, concept ID/version, value or distribution, evidence span(s), epistemic status, uncertainty, confidence and calibration status, model ID/version, prompt/rule hash, input hash and provenance. Support multiple labels, alternatives, unknown and abstention. Store output through the concept assertion contract, not ad hoc JSON.
++
++## Training rules
++
++Use Track A human annotations as primary supervised concept references. Keep adjudication and individual annotator distributions. Track B profile realization is not Track A gold. Do not train on synthetic hidden profiles as though they were actual mental-state labels. Do not use generated model labels as independent truth. Person/case-family split grouping must be respected before fitting or calibration.
++
++## Interpretability and validation
++
++Measure per-concept precision/recall/F1, evidence support, confusion, prevalence and calibration. Test concept interventions and bypass resistance in Agent 08. Check that concepts with no reliable annotation are excluded or marked exploratory.
++
++## Acceptance criteria
++
++- A local reproducible model adapter predicts concept assertions using candidate-visible input only.
++- The downstream interface receives only the declared concept representation.
++- A test changes a concept input while holding other concepts constant and observes the expected downstream interface response (decision head tests are in Agent 08).
++- A test changes raw text while forcing identical concepts and confirms no hidden raw embedding affects downstream output.
++- Training and calibration splits are disjoint from evaluation and locked test.
++- Model confidence remains uncalibrated until a held-out calibration workflow establishes calibration.
++
++## Deliverables
++
++Local model adapter, versioned experiment config, concept prediction runner, tests, per-concept report and model card. Do not implement self-improvement or cloud training.
+diff --git a/agent-instructions/08-decision-layer-and-interventions.md b/agent-instructions/08-decision-layer-and-interventions.md
+new file mode 100644
+--- /dev/null
++++ b/agent-instructions/08-decision-layer-and-interventions.md
+@@ -0,0 +1,36 @@
++# Agent 08 — relational decision layer and human concept interventions
++
++## Objective
++
++Build the transparent decision layer that reasons over explicit concept assertions and relational records. The layer must not bypass the concept bottleneck.
++
++## Decision tasks
++
++Implement bounded, typed tasks for claim equivalence/contradiction, attribution consistency, evidence support, same-event/different-account detection, interaction-context relationships, recurrence/change over time and person/relationship-level patterns where eligibility requirements are met. Preserve unknown, ambiguous and unmatched results.
++
++Do not infer motive from behavior alone. A pattern across messages is not automatically a stable personality trait. Longitudinal analysis requires reliable identity linkage, independent texts, context/time spread, counterevidence and alternatives. Diagnosis remains prohibited.
++
++## Claim relation reasoning
++
++Use deterministic checks for polarity, subject, attribution, scope, temporal interval, modality and quotation before semantic candidate retrieval. Embeddings retrieve candidate pairs; they do not prove equivalence. A separate local verifier or human adjudicator resolves difficult cases. Implement a true global assignment for tasks requiring one-to-one matching. Preserve relation direction and whether the relation is symmetric.
++
++## Decision traces
++
++Every decision records input assertion IDs/versions, rule/model version, ontology version, relation decisions, supporting and contradicting evidence, alternatives, uncertainty and output hash. Do not create untraceable natural-language conclusions.
++
++## Human intervention
++
++Support corrections to a concept value, epistemic status, evidence span, attribution or relationship label. Preserve the pre-intervention assertion and append the correction. Recompute downstream decisions deterministically and record the changed outputs and dependency chain. Allow reverting an intervention by adding a new correction event; do not erase history.
++
++## Acceptance criteria
++
++- Every output can be traced to concept assertions and evidence.
++- Attribution/scope differences are not automatically contradictions.
++- Same concept graph and same rule version produce reproducible decisions.
++- Correcting one concept recomputes all dependent outputs and no unrelated output changes without dependency.
++- Fixed concepts prevent raw text/embedding from altering the decision head output.
++- Uncertainty, alternative explanations and abstention are first-class outputs.
++
++## Deliverables
++
++Decision contracts, rule/decision heads, dependency graph, intervention CLI/API, recomputation tests and `reports/DECISION_LAYER_REPORT.md`.
+diff --git a/agent-instructions/09-evaluation-and-calibration.md b/agent-instructions/09-evaluation-and-calibration.md
+new file mode 100644
+--- /dev/null
++++ b/agent-instructions/09-evaluation-and-calibration.md
+@@ -0,0 +1,43 @@
++# Agent 09 — complete evaluation, calibration and statistics
++
++## Objective
++
++Turn existing metric primitives and the Score A fixture evaluator into a reproducible, independent evaluation system for candidate analyses and CBM components.
++
++## Score families
++
++- **A — text-grounded analysis:** primary. Use blinded Track A annotations, not hidden profiles. Report atomic claim/category precision/recall/F1, evidence span strict/relaxed metrics, speaker/subject/recipient attribution, negation, modality, time/scope, unsupported-inference rate, false-positive burden, abstention and boundary violations.
++- **B — characterization alignment:** secondary. Compare candidate utility with profile-prior utility against the same text-grounded reference, on the same eligible dimensions and realization mask. Keep signed delta, eligible coverage and non-identifiability visible. Never offset poor A.
++- **C — diagnostics:** separate generator realization, blind-reader impression, candidate/reader agreement and generator/template fidelity. Never merge into A or B.
++- **CBM diagnostics:** concept-wise metrics/calibration, concept evidence support, decision metrics, intervention effects and bottleneck bypass tests.
++
++## Existing functionality to reuse
++
++Reuse `evaluator.py`, `pipeline_evaluation.py`, `scoring.py`, `reliability.py`, `calibration.py` and `calibration_fitting.py`. Source contains Krippendorff alpha, bootstrap, temperature-scaling and isotonic helpers, but full CLI/report integration and research validity remain to be tested. Fix the calibration CLI row-pair alignment bug identified in the audit.
++
++## Evaluator boundary
++
++Candidate execution and evaluator are separate trusted processes/containers. Freeze and hash raw prediction outputs before scoring. Join by opaque task ID, never array order. Reject duplicate/unknown IDs; record missing predictions and parse/schema/timeouts in denominators. Evaluator has access to annotation linkage; candidate and recursive improver do not. Locked-test per-example scores or explanations never flow back to the improver.
++
++## Matching and disagreement
++
++Preserve individual human annotations and rater disagreement. Do not force consensus for genuine ambiguity. Use deterministic claim identity where appropriate, semantic candidate retrieval plus human/verifier adjudication for paraphrase, and one-to-one global matching only where required. Do not describe the deterministic hash embedding as learned semantic matching.
++
++## Calibration and statistics
++
++Use held-out calibration partitions, separate from evaluation and locked test. Report Brier score, reliability diagrams/bins with caveats, ECE, risk-coverage, false acceptance and coverage. Report 95% confidence intervals, effect sizes, prevalence, sample counts and cluster-aware paired comparisons. No universal thresholds until pilot prevalence, reliability and power are measured.
++
++## Acceptance criteria
++
++- Fixture reports have known outputs and known human annotations.
++- Claim, span, attribution, negation, modality, temporal, missing-output and abstention edge cases are covered.
++- Score A cannot load profile/oracle records.
++- B is unavailable when no eligible crosswalk/realization evidence exists.
++- C is separate.
++- Calibration/evaluation split IDs are different and enforced.
++- Metrics include denominators and undefined/zero-positive policies.
++- Locked-test access boundary is tested.
++
++## Deliverables
++
++Versioned evaluator, scoring schemas, CLI, reproducible reports, statistical tests and `reports/EVALUATION_IMPLEMENTATION_REPORT.md`.
+diff --git a/agent-instructions/10-controlled-self-improvement.md b/agent-instructions/10-controlled-self-improvement.md
+new file mode 100644
+--- /dev/null
++++ b/agent-instructions/10-controlled-self-improvement.md
+@@ -0,0 +1,43 @@
++# Agent 10 — controlled concept and harness self-improvement
++
++## Objective
++
++Build a governed loop that detects recurring system limitations and proposes changes to concepts, concept predictors or decision rules without allowing hidden-test leakage or uncontrolled self-modification.
++
++## What may improve
++
++The system may propose a revised concept definition, a new distinction, an ontology relationship, a prompt/rule change, a model adapter change or a decision rule. It must not silently promote a discovered co-occurrence into a validated psychological construct.
++
++## Improvement cycle
++
++1. Collect only approved development-run errors, disagreement summaries and aggregate metrics.
++2. Identify recurring failure clusters and link them to source/task families without exposing protected oracle data.
++3. Produce a typed proposal with rationale, evidence sample references accessible to reviewers, expected benefit, risks and affected ontology/rule versions.
++4. Generate a bounded test plan with positive, negative, counterexample and out-of-distribution probes.
++5. Run candidate changes in isolated workspaces against development fixtures.
++6. Review diffs and safety boundaries.
++7. Accept, reject or defer with recorded reasons.
++8. Run regression suite; version and hash accepted artifacts.
++9. Evaluate on held-out data only through the independent evaluator; no per-example locked feedback.
++10. Roll back by selecting the previous version, never by erasing the history.
++
++## Candidate signals
++
++Use concept confusion matrices, missing/unsupported assertions, human disagreements, attribution failures, evidence errors, relation-matching errors, calibration drift and subgroup/task-family slices where sample size supports interpretation. Separate data quality problems from model capability problems and ontology ambiguity.
++
++## Harness²
++
++Harness² is optional and external. If used, pin an exact upstream commit and use development tasks only. It optimizes the harness around a fixed model, not model weights. Do not assume a generic benchmark plugin API. The candidate/improver must never receive profile values, annotation gold, evaluator code, split secrets or locked-test feedback. A plain local baseline must be compared on identical task payloads.
++
++## Acceptance criteria
++
++- Proposals and decisions are immutable, versioned and reviewable.
++- A proposal cannot edit locked-test data or hidden evaluator code.
++- Regression/security tests run before acceptance.
++- Every adopted change is supported by held-out development evidence and an explicit reviewer decision.
++- No auto-promotion of psychological concepts from mined patterns.
++- A rejected proposal and rollback are tested.
++
++## Deliverables
++
++Proposal schema/store, development-only orchestration, bounded probe runner, acceptance/rejection/rollback workflow and audit report. Do not enable external/cloud models.
+diff --git a/agent-instructions/11-optional-integrations-and-data-governance.md b/agent-instructions/11-optional-integrations-and-data-governance.md
+new file mode 100644
+--- /dev/null
++++ b/agent-instructions/11-optional-integrations-and-data-governance.md
+@@ -0,0 +1,33 @@
++# Agent 11 — optional datasets, model runtimes and Harness²
++
++## Objective
++
++Evaluate optional data/model/runtime integrations only after the core benchmark, annotation and evaluator are functional. This package must not turn a candidate registry into permission to acquire data or spend money.
++
++## Auxiliary datasets
++
++Keep auxiliary tasks source-specific: event intention/reaction, social norms, stereotype/bias frames, moral-foundation expression, social commonsense QA and emotion expression are not interchangeable psychological trait labels. For each dataset version verify primary paper/source, exact release, license and underlying-content rights, terms, privacy/consent, domain, annotator provenance, official splits, overlap and permitted role. Record source URLs, retrieval date, checksums and lineage. Do not download, accept terms, redistribute or bundle data without separate explicit approval.
++
++## Harness²
++
++Treat Harness² as an optional external harness optimizer, not a required core runtime. Inspect and pin the official repository commit before implementation. Document exact source paths and API evidence. Preserve the existing external adapter contract; do not claim native support or invent plugin APIs. Compare against a plain fixed-model baseline using identical tasks and budgets. Development-only sanitized feedback; no oracle or locked-test labels.
++
++## Alternative local agent runtimes
++
++Any Pi/OpenCode/other agent runtime is an adapter candidate, not an architectural dependency. Keep the PsychBench task, concept, annotation and evaluator contracts independent of the runtime.
++
++## Approval gates
++
++No hosted or paid model calls, cloud resource provisioning, fine-tuning, GPU jobs, dataset downloads or real-person/private message collection without explicit approval and written cost/rights/privacy preflight. Do not infer identities for unresolved model nicknames; require exact IDs and versions.
++
++## Acceptance criteria
++
++- Every adapter is isolated behind a stable interface and tested offline with fixtures.
++- Every dataset has a completed provenance/licence review before acquisition.
++- No optional integration changes the core candidate schema or oracle boundary without versioning and review.
++- Harness² commit SHA, compatibility evidence and execution constraints are documented before integration.
++- Local-only operation remains possible without optional integrations.
++
++## Deliverables
++
++Provenance ledger, adapter compatibility reports, offline fixtures and explicit blocked/unapproved items. Do not perform unapproved downloads or model calls.
+diff --git a/agent-instructions/12-security-packaging-and-release.md b/agent-instructions/12-security-packaging-and-release.md
+new file mode 100644
+--- /dev/null
++++ b/agent-instructions/12-security-packaging-and-release.md
+@@ -0,0 +1,46 @@
++# Agent 12 — security, reproducibility, packaging and release gates
++
++## Objective
++
++Harden and package the complete workflow without overstating isolation or research validity.
++
++## Security boundaries
++
++- One candidate task per fresh isolated session.
++- Mount only the task file read-only and a task-specific output sink; do not mount run root, private/oracle DB, annotations, evaluator, split secrets or locked test.
++- No network by default. Local model access must be through a separately scoped loopback/restricted gateway where permitted.
++- No provider secrets, evaluator credentials or host secrets in candidate environment.
++- Resource, process, memory, CPU, timeout and output-size limits.
++- Freeze and hash candidate outputs before evaluator access.
++- Evaluator is a separate trusted process after freeze.
++- Log redaction and safe error reporting.
++
++## Adversarial tests
++
++Try filesystem enumeration, known oracle paths, environment inspection, network access, symlink/path traversal, mount escape, oversized output, task-output cross-access and candidate attempts to alter/delete a run. Tests must demonstrate denial for the stated threat model. Do not claim protection against host kernel/container runtime compromise unless separately assessed.
++
++## Reproducibility
++
++Pin dependencies with a lockfile; validate Draft 2020-12 schemas; test SQLite foreign keys and migrations; keep canonical content hashes separate from run IDs and opaque aliases; preserve private seeds; record model, prompt, schema, ontology, code and candidate component hashes. CI must run supported Python versions actually tested.
++
++## Release gates
++
++Distinguish:
++1. Engineering complete (offline fixtures, schema/migrations, test suite, candidate/evaluator boundary).
++2. Research pilot ready (reviewed generator, annotation manual, independent human labels, reliability and non-identifiability report).
++3. Benchmark release ready (grouped splits, contamination audit, source rights, locked test, preregistered metrics and independent evaluation).
++
++Tests passing does not by itself establish construct validity, clinical validity or security certification.
++
++## Acceptance criteria
++
++- Adversarial negative tests exist and run.
++- No private data leaks in candidate outputs, logs or manifests.
++- Fresh installation and offline end-to-end fixture work.
++- All migrations and supported schemas validate.
++- Release report lists known limitations and precise test results.
++- No unapproved model spending, cloud, downloads or real-person data.
++
++## Deliverables
++
++Security test report, lockfile/CI, reproducibility manifest, release checklist and updated implementation status. Never call the system research-ready before the relevant research gates are satisfied.
+diff --git a/NEXT_AGENT_TASK.md b/NEXT_AGENT_TASK.md
+--- a/NEXT_AGENT_TASK.md
++++ b/NEXT_AGENT_TASK.md
+@@ -1,39 +1,32 @@
+-# Next-agent task — continue from PsychBench v0.3.0
++# Next-agent task — interaction-aware concept-bottleneck PsychBench
+ 
+-The current codebase is a corrected foundation release, not a finished research benchmark.
++The current repository is a v0.3.0 foundation with additional offline pipeline primitives. It is not a finished research benchmark or a working CBM.
+ 
+-## Read first
++## Authoritative current plan
+ 
+-1. `IMPLEMENTATION_STATUS.md` — authoritative implemented/not-implemented inventory.
+-2. `CODING_AGENT_IMPLEMENTATION_BRIEF.md` — detailed ordered engineering assignment and acceptance criteria.
+-3. `AGENT_HANDOFF.md` and `DECISIONS.md` — research goals and approved constraints.
+-4. Relevant `docs/` specifications.
++1. Read `IMPLEMENTATION_ROADMAP.md` for the ordered implementation phases.
++2. Read `reports/REPOSITORY_SOURCE_AUDIT.md` for the source-inspection findings and unverified runtime items.
++3. Read `agent-instructions/README.md` and the one numbered brief matching your assigned work package.
++4. Read `DECISIONS.md`, `IMPLEMENTATION_STATUS.md`, `AGENT_HANDOFF.md` and `docs/ARCHITECTURE_INTERACTION_AND_CBM.md`.
+ 
+-## First actions
++The older `CODING_AGENT_IMPLEMENTATION_BRIEF.md` was written against the initial v0.3.0 foundation and is retained for historical detail. Where its task ordering conflicts with `IMPLEMENTATION_ROADMAP.md`, follow the roadmap and numbered briefs. Do not discard requirements that remain relevant; reconcile and report them.
+ 
+-```bash
+-python -m pytest -q
+-python scripts/verify_repo.py
+-bash -n scripts/run_candidate_isolated.sh scripts/run_local_demo.sh
+-```
++## First action
+ 
+-Generate a new run path (never reuse an existing run):
++Run the repository checks, then follow `agent-instructions/00-baseline-audit-and-repairs.md`. Do not start interaction-model or CBM implementation until the baseline package is verified and reviewed.
+ 
+-```bash
+-psychbench generate --seed 41 --people 5 --texts-per-person 3 --out runs/agent-smoke-001
+-psychbench validate runs/agent-smoke-001
+-```
++## Project direction
+ 
+-## Priority order
++PsychBench's core should combine:
+ 
+-1. Verify and harden v0.3.0 candidate/oracle boundaries and Podman execution.
+-2. Complete the staged multi-family synthetic generator, ontology/crosswalk validation and preregistered metadata transforms.
+-3. Implement grouped split manifests and leakage audits.
+-4. Implement blind annotation workflows and reliability analysis.
+-5. Implement independent Score A, then separate Score B/C diagnostics.
+-6. Implement permission-aware auxiliary dataset adapters.
+-7. Pin and inspect Harness², then build an external adapter if the actual upstream API permits it.
++- an interaction-aware relational model where each communication is stored once and linked to participants through explicit roles;
++- a separate, versioned concept ontology and assertion store with evidence/provenance/uncertainty;
++- a local Concept Bottleneck Model whose downstream decisions consume explicit concepts;
++- transparent relational decision heads and human concept interventions;
++- an independent text-grounded evaluator and a controlled improvement loop.
+ 
+-Do not call paid APIs, provision cloud resources, download datasets or enable a public endpoint. Do not expose oracle data or locked-test feedback. Do not describe synthetic generator intent as human gold.
++Harness² and third-party datasets are optional later integrations, not prerequisites for the core architecture.
+ 
+-See `CODING_AGENT_IMPLEMENTATION_BRIEF.md` for detailed acceptance tests and deliverables.
++## Hard boundaries
++
++English-first, synthetic-first and research-only. The initial benchmark uses fictional people. No diagnosis, consequential use, public inference endpoint, real-person profiling, paid/hosted model calls, cloud provisioning, fine-tuning, or dataset acquisition without separate explicit approval. Hidden profiles and generator intent are not Score A gold. Candidate processes never receive oracle, human gold or locked-test information.
+diff --git a/AGENT_PROMPT.md b/AGENT_PROMPT.md
+--- a/AGENT_PROMPT.md
++++ b/AGENT_PROMPT.md
+@@ -1,15 +1,13 @@
+-# Copy-ready prompt for the next coding agent
++# Copy-ready coding-agent prompt — PsychBench
+ 
+-You are continuing PsychBench from the v0.3.0 foundation release. Before coding, read `IMPLEMENTATION_STATUS.md`, `CODING_AGENT_IMPLEMENTATION_BRIEF.md`, `AGENT_HANDOFF.md`, `DECISIONS.md`, and the relevant specifications under `docs/`.
++You are continuing PsychBench from the v0.3.0 foundation. Your task is limited to the work package assigned by the project owner. Before coding, read `IMPLEMENTATION_ROADMAP.md`, `reports/REPOSITORY_SOURCE_AUDIT.md`, `agent-instructions/README.md`, the assigned numbered agent brief, `DECISIONS.md`, `IMPLEMENTATION_STATUS.md`, `AGENT_HANDOFF.md` and relevant specifications.
+ 
+-Your assignment is to finish the remaining research-grade generator, grouped data/split/leakage pipeline, human annotation workflow, independent Score A/B/C evaluator, auxiliary dataset adapters and pinned Harness² integration. Follow the phases and acceptance tests in `CODING_AGENT_IMPLEMENTATION_BRIEF.md`.
++Do not rebuild existing working components. Inspect the repository and tests first. The existing project already contains immutable run publication, separate private/oracle SQLite stores, HMAC task/text aliases, paired metadata conditions, candidate schemas, annotation persistence/provenance, local llama.cpp adapters, evaluation helpers, calibration/reliability primitives and an optional Harness² integration contract. Their exact end-to-end completeness must be verified, not assumed.
+ 
+-Do not rewrite settled scientific decisions. PsychBench is English-first, synthetic-first and research-only. Score A is primary and text-grounded; B and C are separate diagnostics. A hidden synthetic profile is a generative control, never psychological truth or Score A gold. Keep the profile ontology separate from the text annotation ontology and do not enable Score B crosswalks without independent research review.
++The planned architecture is an interaction-aware relational model plus an explicit Concept Bottleneck Model. Store each interaction once; link participants through explicit roles; keep sender, speaker, recipient, proposition subject, reporter and observer distinct; expose only task-scoped aliases to candidates. Maintain separation between profile authoring controls and text-grounded concepts. Downstream CBM decision heads must consume the explicit concept representation and may not bypass it with raw text embeddings. Human concept corrections are append-only and trigger traced recomputation.
+ 
+-The v0.3.0 foundation implements immutable run publication, separate private SQLite stores, sanitized task exports, HMAC opaque aliases, paired metadata transforms, basic fail-closed local configuration, a Podman single-task isolation starter, schemas and regression tests. Verify it first; do not duplicate or casually replace those systems. The smoke generator is still not research-valid, and the evaluator/annotation/Harness² adapter are not complete.
++Implement only the assigned package. Use versioned migrations and schemas. Never mutate immutable historical runs or overwrite source annotations. Preserve uncertainty, alternatives, provenance and human disagreement. Add positive and negative tests.
+ 
+-Never expose oracle profiles, generation intent, seeds, condition labels, pairing IDs, annotations, evaluator code or locked-test labels to candidate or recursive-improver processes. Process one task per fresh isolated session. Do not rely on prompts or directory names as security boundaries. Add adversarial tests for filesystem/network isolation.
++Never expose hidden profiles, seeds, generation intent, evaluator code, human gold labels, split secrets or locked-test feedback to candidates or recursive improvers. Do not infer person identity or merge records from semantic similarity. No diagnosis or enduring-trait assertion from one text. No unapproved paid/hosted APIs, cloud provisioning, fine-tuning, dataset downloads/terms acceptance or real-person data.
+ 
+-Do not make model/API calls, provision Azure/GCP/Vertex resources, fine-tune, download/accept third-party dataset terms, collect real-person private text or create a public endpoint. These require separate explicit user approval and, where applicable, a cost/rights preflight. Do not guess what Leia or JEV refer to.
+-
+-Make small changes, add tests, run the full suite, update `IMPLEMENTATION_STATUS.md`, `DECISIONS.md` and `reports/IMPLEMENTATION_REPORT.md`, and report incomplete/untested work honestly. See `CODING_AGENT_IMPLEMENTATION_BRIEF.md` for full instructions.
++At completion, update `IMPLEMENTATION_STATUS.md`, `DECISIONS.md` if required, and provide an implementation report listing files changed, behavior implemented, migrations, tests added, exact commands run/results and remaining limitations. Do not claim any unexecuted tests passed or any research/security validity that has not been demonstrated.
+diff --git a/README.md b/README.md
+--- a/README.md
++++ b/README.md
+@@ -2,14 +2,16 @@
+ 
+ **Version:** 0.3.0 foundation release. **Status:** research scaffold, not a validated psychological instrument. **English-first. Synthetic pilot only. No model calls, fine-tuning, cloud resources, paid datasets or public endpoint.**
+ 
+-PsychBench is a companion benchmark project for Google's `google-research/harness2`. It is not a fork and does not claim a native upstream plugin API. Harness² integration remains blocked on inspection of a pinned upstream commit.
++PsychBench is a companion benchmark project. Harness² is an optional later harness-optimization integration; it is not a core runtime dependency, and the repository does not claim a native upstream plugin API.
+ 
+ ## Start here
+ 
+-1. Read [`AGENT_HANDOFF.md`](AGENT_HANDOFF.md) for the full research framing and constraints.
+-2. Read [`IMPLEMENTATION_STATUS.md`](IMPLEMENTATION_STATUS.md) for what v0.3.0 actually implements and what remains incomplete.
+-3. Read [`CODING_AGENT_IMPLEMENTATION_BRIEF.md`](CODING_AGENT_IMPLEMENTATION_BRIEF.md) before extending the project.
+-4. Read [`DECISIONS.md`](DECISIONS.md) and the specifications in `docs/`.
++1. Read [`IMPLEMENTATION_ROADMAP.md`](IMPLEMENTATION_ROADMAP.md) for the current ordered implementation plan.
++2. Read [`reports/REPOSITORY_SOURCE_AUDIT.md`](reports/REPOSITORY_SOURCE_AUDIT.md) for source-inspection findings and explicitly unverified runtime behavior.
++3. Read [`agent-instructions/README.md`](agent-instructions/README.md) and the numbered brief for your assigned work package.
++4. Read [`AGENT_HANDOFF.md`](AGENT_HANDOFF.md), [`DECISIONS.md`](DECISIONS.md), [`IMPLEMENTATION_STATUS.md`](IMPLEMENTATION_STATUS.md), and [`docs/ARCHITECTURE_INTERACTION_AND_CBM.md`](docs/ARCHITECTURE_INTERACTION_AND_CBM.md).
++
++The historical [`CODING_AGENT_IMPLEMENTATION_BRIEF.md`](CODING_AGENT_IMPLEMENTATION_BRIEF.md) is retained for prior constraints and acceptance requirements. Its task ordering is superseded by `IMPLEMENTATION_ROADMAP.md` and the numbered briefs.
+ 
+ ## Project concept
+ 
+@@ -23,9 +25,16 @@
+ 
+ A hidden profile is a generative control, not psychological truth. Score A must never be defined by matching it. No single text can establish permanent personality, diagnosis, enduring motivation, author-level demographic bias or hidden motivation from behaviour alone. Longitudinal patterns remain cautious hypotheses, not diagnoses.
+ 
+-Auxiliary datasets such as ATOMIC, Event2Mind, Social Chemistry 101, SBIC, MFTC/MFRC and SocialIQA remain separate task families. Their event commonsense, norm, moral, stereotype-frame and social-reasoning labels must not be reinterpreted as private author traits.
++## Architectural direction
+ 
+-## Local setup
++PsychBench is planned around two connected foundations:
++
++1. **Interaction-aware relational data model:** a communication event is stored once and linked to participants through explicit roles. Sender, speaker, recipient, proposition subject, reporter and observer are kept distinct. Person-centric incoming/outgoing histories are derived views, not duplicate events.
++2. **Evidence-grounded Concept Bottleneck Model:** local concept predictors produce explicit, versioned concept assertions with evidence, uncertainty and provenance. Downstream decision heads consume that concept representation rather than bypassing it through raw text embeddings. Human corrections are append-only and trigger traced recomputation.
++
++See `docs/ARCHITECTURE_INTERACTION_AND_CBM.md` and the per-work-package agent briefs.
++
++## Existing local setup
+ 
+ Requires Python 3.11+ and the project dependencies (`PyYAML`, `jsonschema`; `pytest` for tests).
+ 
+@@ -44,14 +53,6 @@
+ python scripts/verify_repo.py
+ pytest -q
+ ```
+-
+-Alternatively:
+-
+-```bash
+-./scripts/run_local_demo.sh
+-```
+-
+-The local demo creates a uniquely named run under `runs/`.
+ 
+ ## Generated run layout
+ 
+@@ -85,7 +86,7 @@
+   runs/candidate-output/task_<opaque-id> -- COMMAND [ARG ...]
+ ```
+ 
+-The wrapper requires Podman and a locally available image. It uses `--pull=never`; no image is downloaded. It is an isolation starter, not a complete Harness² runner or formal security certification. Review `adapters/harness2/NETWORK_ISOLATION.md` and the coding-agent brief before running untrusted agents.
++The wrapper requires Podman and a locally available image. It uses `--pull=never`; no image is downloaded. It is an isolation starter, not a complete Harness² runner or formal security certification.
+ 
+ ## Metadata conditions
+ 
+@@ -102,11 +103,7 @@
+ 
+ ## Current limitations
+ 
+-The bundled generator is deliberately small and template-based. Its synthetic intents are not human gold. Profile salience, self-appraisal, ambivalence and disclosure are not yet fully realized as generation controls. The metadata engine is functional but not validated. Score A/B/C computation, human annotation workflows, grouped split generation, dataset adapters and Harness² execution are not yet implemented. See `IMPLEMENTATION_STATUS.md` and `CODING_AGENT_IMPLEMENTATION_BRIEF.md`.
+-
+-## Harness² relationship
+-
+-Harness² must be treated as an independently versioned candidate/harness optimizer. PsychBench owns task publishing and independent post-freeze evaluation. Do not fork or claim native plugin compatibility until the upstream repository is pinned and its actual task/executor/result interfaces have been inspected.
++The bundled generator remains a deterministic smoke fixture and is not a validated human simulator. Additional generation families exist as deterministic helper fixtures but are not integrated into the main generation pipeline. The repository has annotation persistence, local-model adapter contracts, reliability/calibration helpers, grouped-split primitives, claim-matching primitives and a limited offline Score A fixture evaluator; these do not yet constitute complete research-grade workflows. The source audit and roadmap explain the difference between helper presence, CLI integration, tested end-to-end behavior and research validation.
+ 
+ ## Cost and data policy
+ 
+diff --git a/DECISIONS.md b/DECISIONS.md
+--- a/DECISIONS.md
++++ b/DECISIONS.md
+@@ -13,21 +13,24 @@
+ | D-005 | Primary score based on texts | User wants classifier judged primarily on actual texts. | Blinded text-grounded human gold is Score A. Profile never defines text meaning. |
+ | D-006 | Separate score comparing output to intended characterization | User wants reward/neutral/penalty based on whether classifier description is closer to text than intended profile. | Score B is secondary, signed and bounded; see scoring spec. |
+ | D-007 | Metadata sometimes withheld | User wants metadata not always required. | Paired metadata conditions with controlled ablations. |
+-| D-008 | Use Google's open-source Harness² | Exact repo verified as `google-research/harness2`. | Build companion benchmark + version-pinned custom integration; do not claim plugin support. |
++| D-008 | Use Google's open-source Harness² as an optional integration | User identified `google-research/harness2`; current architecture does not require it as core runtime. | Keep the external integration contract; pin and inspect upstream before any adapter/fork. |
+ | D-009 | No spending without verification/approval | User explicitly requested cost checks. | No cloud provisioning, model API calls, or paid dataset acquisition. |
+-| D-010 | Fine-tuning not the starting assumption | User previously asked to skip model fine-tuning and benchmark iterative goals. | First establish benchmark and compare zero/few-shot/harness variants. |
++| D-010 | Fine-tuning not the starting assumption | User previously asked to skip model fine-tuning and benchmark iterative goals. | First establish benchmark and compare frozen/local baselines; fine-tuning is a later evidence-based option. |
+ 
+ ## Working design decisions (change only with rationale)
+ 
+ | ID | Working decision | Rationale | Revisit when |
+ |---|---|---|---|
+-| W-001 | Two separate annotation tracks plus optional blind-reader track | Prevents profile leakage into text interpretation. | Pilot shows panel design is infeasible or unreliable. |
++| W-001 | Three separated annotation tracks: text-grounded, profile realization and blind-reader impression | Prevents profile leakage into text interpretation and distinguishes generation fidelity from textual meaning. | Pilot shows panel design is infeasible or unreliable. |
+ | W-002 | Score A and B never merged into one leaderboard scalar | Different estimands; prevents hidden profile match from masking poor textual grounding. | Never merge for scientific reporting; a UI may show a dashboard summary only. |
+ | W-003 | Profile-alignment B compares candidate vs profile-prior utility against text-grounded gold | Gives a signed “better/equal/worse than intended profile prior” comparison. | Pilot validates a better calibrated formulation. |
+ | W-004 | Auxiliary social tasks separately scored | Social norms, moral foundations, stereotype frames and event commonsense are not psychological trait labels. | Specific cross-task hypothesis justifies a carefully defined mapping. |
+ | W-005 | Harness² recursion receives no gold labels or hidden oracle | Upstream method uses behavioral contrast; oracle access would enable reward hacking/leakage. | No exception for locked evaluation. |
+ | W-006 | Synthetic generator is controlled and multi-generator | Avoids single-template lexical shortcuts and generator-specific overfit. | Pilot indicates a more efficient generator design. |
+ | W-007 | Holdouts grouped by person, parent source, scenario, template and generator | Prevents near-duplicate leakage and tests generalization. | Split design is revised after power/coverage analysis. |
++| W-008 | Interaction, Person identity and claim similarity are separate domain concepts | A communication event can link multiple participants and claims; semantic similarity is not identity. | Revisit only if pilot evidence exposes a missing relation type. |
++| W-009 | Concept bottleneck is the primary analytical architecture | Explicit intermediate concepts make evidence, uncertainty, correction and downstream decisions inspectable. | Revisit only after comparative evaluation demonstrates a material disadvantage. |
++| W-010 | Downstream CBM decision heads consume explicit concept assertions only | Prevents hidden bypass from raw embeddings and enables reproducible concept interventions. | Any alternative architecture is a separately labelled baseline, not a silent bypass. |
+ 
+ ## Provisional, not approved
+ 
+@@ -38,6 +41,7 @@
+ - Model choices and training hyperparameters.
+ - Whether to implement native Harness² benchmark support by upstream fork or external adapter.
+ - Whether Vertex AI or another provider is used for model-backed Harness² runs.
++- Exact concept ontology categories and their expert-reviewed operational definitions.
+ 
+ ## Unresolved user questions
+ 
+@@ -46,7 +50,6 @@
+ 3. Preferred annotation language remains English for the initial release; are you willing to use trained non-clinical annotators for explicit text labels plus a CBT/psychology expert for construct-sensitive adjudication?
+ 4. Is Azure intended only for later fine-tuning, or should the project stay fully local unless a specific bottleneck requires cloud compute?
+ 5. What scale is desired for the first human-reviewed pilot? Do not assume a large dataset before annotation cost is estimated.
+-
+ 
+ ## v0.3.0 implementation decisions approved by the user (2026-12-25)
+ 
+@@ -67,7 +70,7 @@
+ | I-011 | Lexical safety checks are warning tripwires only | Apply across task families; semantic review remains necessary |
+ | I-012 | Local-only safety configuration is loaded and fails closed | Generator refuses configurations that enable cloud, model calls, network or oracle access |
+ 
+-These implementation choices do not authorize any API calls, paid usage, cloud provisioning, dataset downloads, fine-tuning or real-person data collection. See `IMPLEMENTATION_STATUS.md` for features not yet implemented and `CODING_AGENT_IMPLEMENTATION_BRIEF.md` for remaining work.
++These implementation choices do not authorize any API calls, paid usage, cloud provisioning, dataset downloads, fine-tuning or real-person data collection. See `IMPLEMENTATION_STATUS.md` for features not yet implemented and `IMPLEMENTATION_ROADMAP.md` for the current implementation plan.
+ 
+ ## Working implementation decisions added after v0.3.0 audit
+ 
+@@ -80,3 +83,17 @@
+ | I-017 | Oracle-derived annotations are private realization/intent records only | Oracle knowledge establishes generation intent and metadata, not text-grounded meaning | They cannot enter candidate-visible tasks or Score A reference gold |
+ | I-018 | Model-confidence values are not calibrated without pilot calibration | Confidence can represent uncalibrated model uncertainty, but not probability | Calibration status is recorded explicitly and must be false by default |
+ | I-019 | Jev, Nimble, Rizzo Flow, Laya, Kev and SemIf remain unresolved optional local integrations | No exact local identities or APIs were established in the repository | They are disabled and cannot be enabled without exact operator-supplied model IDs/implementations |
++
++## Interaction-aware and concept-bottleneck direction (2026-12-25)
++
++The project owner requested and approved planning for an interaction-first relational model and a concept-bottleneck analytical architecture. This records the implementation direction, not a claim that the features have shipped.
++
++- **I-020 — Interactions are first-class records.** A communication event involving known participants is stored once and linked to its participants, source texts, claims and case. Person-centric incoming/outgoing histories are derived queries, not duplicated event records.
++- **I-021 — Participant roles are distinct.** Sender, speaker, recipient, proposition subject/target, reporter and observer remain separate even when one entity occupies multiple roles.
++- **I-022 — Identity is separate from semantic similarity.** Persistently linkable synthetic participants use a protected stable pseudonym; candidate-facing IDs remain task-scoped. Unknown, anonymous, group and generic participants use typed placeholders, not invented Person identities. Embedding similarity never merges people.
++- **I-023 — Platform, place and interaction type are independent.** Each field is optional and carries its own provenance and uncertainty.
++- **I-024 — Concept Bottleneck Model is the primary analytical direction.** Text/context produces explicit, versioned concept assertions with evidence, uncertainty and provenance before task-specific decisions.
++- **I-025 — No hidden CBM bypass.** Downstream decision heads consume the declared concept representation; raw text embeddings cannot silently bypass the bottleneck. A non-CBM model is a separately named baseline/ablation.
++- **I-026 — Human interventions are append-only.** Concept corrections preserve the previous assertion and trigger traceable recomputation of dependent decisions.
++
++See `docs/ARCHITECTURE_INTERACTION_AND_CBM.md`, `IMPLEMENTATION_ROADMAP.md` and `agent-instructions/` for the detailed contracts and acceptance tests. These decisions do not authorize real-person data collection, paid models, cloud execution, fine-tuning, third-party data acquisition or public deployment.
+diff --git a/IMPLEMENTATION_STATUS.md b/IMPLEMENTATION_STATUS.md
+--- a/IMPLEMENTATION_STATUS.md
++++ b/IMPLEMENTATION_STATUS.md
+@@ -1,4 +1,6 @@
+ # Implementation status — v0.3.0 foundation + offline pipeline additions
++
++> **Source-audit addendum:** The current code has been inspected at commit `d673e78950270669732931abb070759ad55c897f`. For exact discrepancies and the distinction between source presence, tests, CLI wiring, end-to-end behavior and research validation, read [`reports/REPOSITORY_SOURCE_AUDIT.md`](reports/REPOSITORY_SOURCE_AUDIT.md). That addendum takes precedence over stale wording in older rows below. Runtime tests were not executed as part of the source audit.
+ 
+ This document is authoritative for what the checked-in code actually does. Design specifications may describe future goals; they do not imply those features exist.
+ 
+@@ -13,40 +15,40 @@
+ | Metadata conditions | Text-only, minimal, contextual, incomplete, noisy and misleading transformations | Statistical perturbation distributions and ecological validity require research review |
+ | Private audit | Oracle DB stores true metadata, visible metadata, conditions and transformations | Full leakage-audit report and adversarial test candidate remain to be built |
+ | Config loading | All YAML configs are loaded; local-only safety and the A-primary/B-secondary/C-separate invariants fail closed; only deterministic smoke generation mode is accepted | Full config JSON Schema validation and component-specific config enforcement remain incomplete |
+-| Candidate container | Podman single-task starter enforces rootless mode, disables network, restricts mounts/capabilities and applies basic resource limits | Podman was unavailable in the build environment; real container/adversarial execution was not tested; no Harness² runner or model gateway |
++| Candidate container | Podman single-task starter enforces rootless mode, disables network, restricts mounts/capabilities and applies basic resource limits | Real container/adversarial execution and full orchestration are not demonstrated by the source audit |
+ | Prediction schema | Atomic claims, structured evidence spans, attribution, scope, modality and probability confidence | No complete prediction ingestion/evaluation pipeline |
+-| Scoring helpers | Strict macro-F1 length checking, signed Score B delta helper and basic lexical boundary tripwire | No production Score A/B/C evaluator; lexical tripwire is not semantic adjudication |
++| Scoring helpers | Strict macro-F1 length checking, signed Score B delta helper and basic lexical boundary tripwire | Not a complete Score A/B/C evaluator; lexical tripwire is not semantic adjudication |
+ | Ontology | Separate profile-authoring and text-annotation vocabularies with a provisional crosswalk | Crosswalk is unreviewed and Score B ineligible by default |
+-| Schemas | Added scenario/state/text/intent/split/reader-impression/score-report schemas | Not every schema is yet wired into runtime validation |
+-| Tests | Foundation unit/integration tests covering generation, pairing, metadata, aliases, config, prediction spans and metric regressions; additional offline pipeline fixtures | Container adversarial/security tests, cross-platform CI and complete candidate execution pending |
+-| Offline pipeline primitives | Ontology/crosswalk validation, person-held-out manifest generation, candidate leakage audit, annotation-offset validation and prediction freeze | No human pilot, statistical split audit, independent trusted process or immutable freeze store |
+-| Generation stage contracts and backends | Versioned stage contracts, deterministic separated stage streams, curated seeded family and structurally distinct family, declared dimension effects | Not wired into the primary smoke generator; no stratified pilot quotas or human-review acceptance |
+-| Offline Score A fixture evaluator | Text-grounded-only annotation input, task binding, exact/relaxed span metrics, macro-F1, missing-prediction coverage, unsupported claims and boundary violations | Semantic adjudication, calibration, PR-AUC, confidence intervals, annotation disagreement and separate trusted evaluator process remain pending |
+-| Hybrid annotation primitives | Append-only provenance records, private deterministic oracle export, local-only model adapter contracts, deterministic verification, disagreement aggregation and review/audit queue generation | Persistent human pilot and complete adjudication workflow remain |
+-| Local model inference | Loopback-only llama.cpp/OpenAI-compatible HTTP backend, timeout/error classes, schema validation, reproducible config hashing and optional real-server test | Real-server execution depends on an externally started loopback llama.cpp server |
+-| Persistent annotation database | SQLite migrations, runs, tasks, annotations, evidence, verification, adjudication, provenance and backup/export | Operational assignment/reliability reporting still need CLI/report expansion |
+-| Semantic verification/adjudication | Separate verifier output schema, independent persisted verification results and corrected adjudication records | Real separate verifier model execution is not yet exposed as a complete CLI run |
+-| Reliability primitives | Cohen kappa, Fleiss kappa, percent agreement, span exact/IoU/overlap and multi-label agreement | Krippendorff alpha, confidence intervals and expanded persisted report generation remain |
+-| Calibration/abstention | Brier score, reliability bins, ECE and risk-coverage/false-acceptance reports | No held-out calibration fit method or reliability diagram rendering |
+-| Full pipeline evaluation | Claim extraction, exact/overlap evidence, attribution, negation, temporal and source-separation reports | Semantic claim equivalence and confidence intervals remain |
+-| Grouped split and duplicate primitives | Person-held-out and grouped manifest generation, paired-family checks, exact/near-duplicate fingerprints and negative split fixtures | Scenario/template/generator lineage is not complete for external data; no immutable freeze-store or oversized-component analysis |
++| Schemas | Added scenario/state/text/intent/split/reader-impression/score-report schemas | Not every schema is wired into runtime validation |
++| Tests | Regression and offline pipeline tests exist across generation, annotation, matching, evaluator, split, model adapter, reliability and calibration | Test suite has not been executed as part of the current source audit; real server and adversarial isolation remain separately conditional |
++| Offline pipeline primitives | Ontology/crosswalk validation, person-held-out manifest generation, candidate leakage audit, annotation-offset validation and prediction freeze | Not a complete split freeze or an independent trusted evaluator boundary |
++| Generation stage contracts and backends | Versioned stage contracts, deterministic separated stage streams, curated seeded family and structurally distinct family, declared dimension effects | Not wired into the main smoke generator; no stratified quotas or human-review acceptance |
++| Offline Score A fixture evaluator | Text-grounded-only reference check, task binding, category macro-F1, exact/relaxed per-task spans, missing-prediction coverage, exact-text unsupported-claim heuristic and boundary tripwire | Not claim-level semantic adjudication or complete A; Score B/C, calibrated reporting and trusted evaluator separation remain incomplete |
++| Hybrid annotation primitives | Append-only provenance records, private deterministic oracle export, local-only model adapter contracts, deterministic verification, disagreement aggregation and review queue | Not a completed human pilot or full adjudication research workflow |
++| Local model inference | Loopback-only llama.cpp/OpenAI-compatible HTTP backend, timeout/error classes, schema validation, reproducible config hashing and optional real-server test | Real-server execution depends on an externally started loopback llama.cpp server and has not been verified here |
++| Persistent annotation database | SQLite migrations, runs, tasks, annotations, evidence, verification, adjudication, provenance, assignment records and backup/export | Balanced incomplete-block allocation, schema enforcement at all persistence paths and full pilot operations remain incomplete |
++| Semantic verification/adjudication | Separate verifier output schema, persisted verification results and adjudication records; local verifier batch path exists | Deterministic verifier provenance must remain distinct; real-model operation and validated semantic equivalence remain unverified/incomplete |
++| Reliability primitives | Cohen/Fleiss kappa, percent agreement, Krippendorff alpha, weighted kappa, span agreement and item/cluster bootstrap helpers | CLI/report wiring, assumptions review, confidence interval coverage and a human pilot remain incomplete |
++| Calibration/abstention | Brier score, reliability bins/ECE, risk-coverage, temperature-scaling and isotonic-fitting helpers | Correct pairing and end-to-end held-out calibration/report integration remain to be verified; model confidence is not calibrated by default |
++| Full pipeline evaluation | Claim extraction, exact/overlap evidence, attribution, negation, temporal and source-separation helper reports | Semantic claim equivalence, complete Score A metric vector, calibrated reports and confidence intervals remain incomplete |
++| Claim matching | Deterministic matcher, embedding adapter interface, hash-fixture retrieval, candidate matrix and greedy one-to-one matcher | Hash embeddings are fixtures, not learned semantic embeddings; greedy matcher is not globally optimal; relation/contradiction semantics need repair |
++| Grouped split and duplicate primitives | Person-held-out/group manifests, paired-family checks, simple exact/near-duplicate fingerprints and negative split fixtures | Scenario/template/generator strategy names currently use an invalid fallback rather than true lineage; immutable lock and connected-component handling remain incomplete |
+ | Versioning | Package and source version aligned at 0.3.0 via dynamic package metadata | Lockfile and CI release automation pending |
+ 
+-## Explicitly not implemented
++## Explicitly not implemented / not complete
+ 
+-- Research-valid human-simulation generator or multiple validated generator families.
+-- Stratified sampling quotas, matched counterfactual family generation, profile-dimension realization model.
+-- Full metadata-noise distributions or preregistered experiment randomizer.
+-- Full ontology review and expert-approved profile-to-text crosswalk.
+-- Grouped train/development/locked-test split generator and deduplication pipeline.
+-- Human annotation UI, assignment scheduler, training/calibration, adjudication and inter-rater reliability.
+-- Real local or hosted LLM semantic annotation and separate semantic verification model calls.
+-- Claim-level semantic matching, evidence span scoring, calibration, abstention curves and complete Score A.
+-- The offline freeze primitive is not an independent evaluator or trusted separate process.
+-- Production Score B eligibility/aggregation and Score C diagnostics.
+-- Auxiliary dataset ingestion/normalization adapters and license verification.
+-- Baseline candidate orchestration, model adapters and cost/latency tracking.
++- First-class Interaction/Communication event schema, interaction participant roles, message-to-interaction links, or derived incoming/outgoing participant views.
++- Stable person pseudonymization separate from run/task aliasing and explicit generic/unknown participant model.
++- Concept assertion schema/store and a validated concept ontology suitable for a CBM.
++- Interaction-aware multi-family generator integrated into the main generation pipeline; current extra families are deterministic fixtures.
++- Research-grade stratified sampling, matched counterfactual family generation and measured profile-dimension realization model.
++- Genuine scenario-, template- and generator-held-out splits using their actual lineage IDs.
++- Balanced incomplete-block annotation allocation and independent human-reviewed pilot.
++- First local Concept Bottleneck Model with a tested no-bypass downstream interface.
++- Concept-based decision layer, human concept interventions and dependency-aware recomputation.
++- Complete Score A/B/C evaluator, full atomic claim matching, semantic adjudication and benchmark-grade calibration/statistical reports.
++- Auxiliary dataset ingestion/normalization adapters and completed licence/privacy review.
+ - Pinned Harness² compatibility report and working Harness² task adapter.
+ - Fully adversarial security validation, write-only sink, evaluator isolation and secure result collection.
+ 
+-Do not present any item in the second table as completed merely because a design document or schema exists.
++Do not present any item in the second table as complete merely because a design document or schema exists. Do not mark the project research-ready solely because tests pass.
+diff --git a/CODING_AGENT_IMPLEMENTATION_BRIEF.md b/CODING_AGENT_IMPLEMENTATION_BRIEF.md
+--- a/CODING_AGENT_IMPLEMENTATION_BRIEF.md
++++ b/CODING_AGENT_IMPLEMENTATION_BRIEF.md
+@@ -1,3 +1,7 @@
++> **Current implementation authority:** use `IMPLEMENTATION_ROADMAP.md` and `agent-instructions/README.md` plus the assigned numbered brief. This document is retained for historical decisions and engineering constraints. Its old task ordering and status assumptions were written against the initial v0.3.0 baseline and must not override the newer interaction-aware/CBM roadmap. Reconcile still-relevant requirements; do not silently discard them.
++>
++> Before implementing any item here, inspect current source and `reports/REPOSITORY_SOURCE_AUDIT.md`. Source presence, unit tests, CLI exposure, end-to-end operation and research validation are distinct levels of completion.
++
+ # Coding-agent implementation brief — finish PsychBench for real research use
+ 
+ **Target starting state:** PsychBench v0.3.0 foundation release
