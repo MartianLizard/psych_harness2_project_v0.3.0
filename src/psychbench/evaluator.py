@@ -13,6 +13,7 @@ from typing import Any, Iterable
 
 from .scoring import boundary_violations, macro_f1
 from .validation import validate_prediction_for_task
+from .calibration import reliability_bins
 
 
 def _canonical(value: Any) -> str:
@@ -82,6 +83,7 @@ def score_a_offline(
     per_task: list[dict[str, Any]] = []
 
     labels: set[str] = set()
+    claim_confidences: list[tuple[float, bool]] = []
     for task_id, task_annotations in annotations.items():
         if task_id not in tasks:
             raise ValueError(f"Annotation references unknown task ID: {task_id}")
@@ -117,10 +119,12 @@ def score_a_offline(
         for claim in candidate_claims:
             exact_supported = False
             claim_text = claim.get("claim", "")
+            confidence = claim.get("confidence")
             for reference in combined_reference_claims:
                 if claim.get("category") == reference.get("category") and claim_text.strip().lower() == reference.get("claim", "").strip().lower():
                     exact_supported = True
                     break
+            claim_confidences.append((confidence if confidence is not None else 0.0, exact_supported))
             if not exact_supported:
                 unsupported_claim_count += 1
             else:
@@ -145,6 +149,19 @@ def score_a_offline(
     covered = task_count - missing_count
     unsupported_rate = unsupported_claim_count / total_claim_count if total_claim_count else 0.0
 
+    # PR-AUC and reliability diagram from per-claim confidence scores.
+    claim_confidences = sorted(
+        claim_confidences, key=lambda x: x[0], reverse=True
+    )
+    pr_auc = _pr_auc(claim_confidences)
+    reliability = reliability_bins(
+        [1 if c else 0 for _, c in claim_confidences],
+        [conf for conf, _ in claim_confidences],
+    ) if claim_confidences else {
+        "expected_calibration_error": None,
+        "bins": [],
+    }
+
     report = {
         "report_version": "score-a-offline-1.0",
         "experiment_id": experiment_id,
@@ -161,6 +178,8 @@ def score_a_offline(
                 "critical_boundary_violations": critical,
                 "per_task": per_task,
                 "label_prevalence": {label: sum(label in truth for truth in y_true) for label in sorted(labels)},
+                "pr_auc": pr_auc,
+                "reliability": reliability,
             },
             "B_characterization_alignment": None,
             "C_diagnostics": None,
@@ -177,3 +196,32 @@ def score_a_offline(
         }).encode("utf-8")).hexdigest(),
     }
     return report
+
+
+def _pr_auc(
+    scored: list[tuple[float, bool]]
+) -> float:
+    """Precision-recall AUC for per-claim confidence scores.
+
+    ``scored`` is a list of ``(confidence, is_correct)`` pairs sorted by
+    confidence descending. Returns 0.0 when there are no scored claims.
+    """
+    if not scored:
+        return 0.0
+    total_pos = sum(1 for _, correct in scored if correct)
+    if total_pos == 0:
+        return 0.0
+    tp = 0
+    fp = 0
+    prev_precision = 1.0
+    auc = 0.0
+    for confidence, correct in scored:
+        if correct:
+            tp += 1
+        else:
+            fp += 1
+        precision = tp / (tp + fp)
+        recall = tp / total_pos
+        auc += (recall - 0.0) * (prev_precision + precision) / 2.0 if recall > 0 else 0.0
+        prev_precision = precision
+    return auc
