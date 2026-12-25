@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://psychbench.local/schemas/split_manifest.schema.json",
+  "title": "Grouped dataset split manifest",
+  "type": "object",
+  "required": ["split_version", "dataset_content_sha256", "strategy", "assignments"],
+  "properties": {
+    "split_version": {"type": "string"},
+    "dataset_content_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "strategy": {"enum": ["person_held_out", "scenario_held_out", "template_held_out", "generator_held_out", "custom_grouped"]},
+    "seed_reference": {"type": "string"},
+    "assignments": {"type": "array", "items": {"type": "object", "required": ["group_id", "split"], "properties": {"group_id": {"type": "string"}, "split": {"enum": ["train", "development", "locked_test"]}}, "additionalProperties": false}}
+  },
+  "additionalProperties": false
+}

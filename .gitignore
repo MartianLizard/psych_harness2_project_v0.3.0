@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+.pytest_cache/
+*.py[cod]
+*.egg-info/
+.env
+runs/**
+!runs/.gitkeep
+data/generated/**
+!data/generated/.gitkeep
+oracle/private/**

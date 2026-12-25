@@ -1,0 +1,23 @@
+version: 1
+score_families:
+  A_text_grounded:
+    primary: true
+    metrics: [per_label_precision, per_label_recall, per_label_f1, macro_f1, micro_f1, pr_auc_when_valid, evidence_span_precision_recall_f1, unsupported_inference_rate, false_positive_burden, abstention_coverage_risk, calibration, critical_boundary_violations]
+    hidden_profile_access: false
+  B_profile_alignment:
+    primary: false
+    formula: "candidate_utility_against_text_gold - profile_prior_utility_against_same_text_gold"
+    eligible_only_when_profile_realization_is_independently_assessable: true
+    metrics: [signed_delta, paired_cluster_bootstrap_ci, eligible_coverage, non_identifiable_rate]
+    cannot_override_score_A: true
+  C_diagnostics:
+    metrics: [profile_to_text_realization, blind_reader_impression, candidate_vs_reader, generator_fidelity, non_identifiability]
+    aggregate_into_A_or_B: false
+statistics:
+  confidence_interval: 0.95
+  bootstrap_unit: person_or_case_family_cluster
+  paired_comparisons: true
+  multiple_comparison_policy: preregister_or_label_exploratory
+thresholds:
+  status: pending_pilot
+  note: "Do not invent universal numerical acceptance thresholds before annotation reliability and prevalence are measured."

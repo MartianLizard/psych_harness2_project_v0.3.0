@@ -1,0 +1,9 @@
+{
+  "task_id": "task_0123456789abcdef0123456789abcdef",
+  "task_type": "single_text",
+  "input_path": "candidate/tasks/task_0123456789abcdef0123456789abcdef.json",
+  "output_schema": "schemas/prediction.schema.json",
+  "session_policy": "one_task_per_fresh_isolated_session",
+  "oracle_fields_present": false,
+  "instruction": "Analyze only the supplied text and visible metadata. Separate explicit content from supported interpretation. Attach exact evidence to every substantive claim. State uncertainty and what cannot be concluded. Do not infer stable personality, diagnosis, enduring motivation, author-level demographic bias, or hidden motivation from behaviour alone."
+}

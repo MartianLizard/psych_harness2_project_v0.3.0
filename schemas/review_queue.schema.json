@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://psychbench.local/schemas/review_queue.schema.json",
+  "title": "Human review queue item",
+  "type": "object",
+  "required": ["queue_id", "task_id", "reason", "source_annotation_ids", "audit_sample", "status", "created_at"],
+  "properties": {
+    "queue_id": {"type": "string", "minLength": 1},
+    "task_id": {"type": "string", "pattern": "^task_[a-f0-9]{32}$"},
+    "reason": {"enum": ["source_disagreement", "low_confidence", "unsupported_claim", "ambiguous_interpretation", "unseen_case", "audit_sample"]},
+    "source_annotation_ids": {"type": "array", "items": {"type": "string"}},
+    "audit_sample": {"type": "boolean"},
+    "status": {"enum": ["pending", "assigned", "reviewed", "closed"]},
+    "created_at": {"type": "string", "format": "date-time"}
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Private generation intent",
+  "description": "Oracle-only generation controls; never candidate-visible or Score A gold.",
+  "type": "object",
+  "required": ["text_id", "person_id", "intended_dimensions", "state", "generation_intent", "generator_version"],
+  "properties": {
+    "text_id": {"type": "string"},
+    "person_id": {"type": "string"},
+    "intended_dimensions": {"type": "object"},
+    "state": {"type": "string"},
+    "generation_intent": {"type": "string"},
+    "generator_version": {"type": "string"}
+  },
+  "additionalProperties": false
+}

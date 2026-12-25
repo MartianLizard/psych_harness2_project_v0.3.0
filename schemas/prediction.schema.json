@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Candidate prediction",
+  "description": "Structured, evidence-grounded prediction. Human support labels are evaluator-owned and must not be supplied by candidates.",
+  "type": "object",
+  "required": ["schema_version", "task_id", "claims", "overall_uncertainty"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "task_id": {"type": "string", "pattern": "^task_[a-f0-9]{32}$"},
+    "claims": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/claim"}
+    },
+    "overall_uncertainty": {"enum": ["low", "medium", "high", "insufficient_evidence"]},
+    "cannot_conclude": {"type": "array", "items": {"type": "string"}},
+    "summary": {"type": "string"}
+  },
+  "$defs": {
+    "evidence_span": {
+      "type": "object",
+      "required": ["text_id", "start", "end", "quote"],
+      "properties": {
+        "text_id": {"type": "string", "pattern": "^text_[a-f0-9]{32}$"},
+        "start": {"type": "integer", "minimum": 0},
+        "end": {"type": "integer", "minimum": 1},
+        "quote": {"type": "string", "minLength": 1}
+      },
+      "additionalProperties": false
+    },
+    "claim": {
+      "type": "object",
+      "required": ["category", "claim", "claim_type", "evidence_spans", "confidence"],
+      "properties": {
+        "category": {"type": "string", "minLength": 1},
+        "subcategory": {"type": ["string", "null"]},
+        "claim": {"type": "string", "minLength": 1},
+        "claim_type": {"enum": ["explicit", "inferred"]},
+        "evidence_spans": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/evidence_span"}},
+        "attribution": {
+          "type": "object",
+          "properties": {
+            "speaker": {"type": ["string", "null"]},
+            "target": {"type": ["string", "null"]}
+          },
+          "additionalProperties": false
+        },
+        "temporal_scope": {"enum": ["current_event", "retrospective", "future_oriented", "recurring_hypothesis", "hypothetical", "unknown"]},
+        "modality": {"enum": ["asserted", "uncertain", "conditional", "hypothetical", "quoted", "reported", "unknown"]},
+        "polarity": {"enum": ["positive", "negative", "mixed", "unknown"]},
+        "alternatives": {"type": "array", "items": {"type": "string"}},
+        "confidence": {"type": "number", "minimum": 0, "maximum": 1}
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

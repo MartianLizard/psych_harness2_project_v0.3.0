@@ -1,0 +1,13 @@
+version: 1
+upstream_repository: https://github.com/google-research/harness2
+upstream_commit: null  # pin before integration
+surfaces:
+  system_prompt: system_prompt.md
+  guardrails: guardrails.md
+  memory: memory.md
+  tool_guidance: tool_guidance.md
+  subagents: subagents.md
+  skills: skills.md
+  scripts: scripts.md
+  plugins: plugins.md
+status: project-authored-drafts-not-yet-mapped-to-pinned-upstream-paths

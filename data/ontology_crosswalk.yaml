@@ -1,0 +1,44 @@
+version: 1
+status: provisional_unreviewed
+purpose: >-
+  Explicitly record which hidden authoring controls may be assessed against text-grounded
+  labels. No mapping is automatically eligible for Score B until reviewed and independently
+  validated by the research team.
+rules:
+  - Profile dimensions are not text labels.
+  - A sampled profile value is never gold for Score A.
+  - A text label is only Score B eligible when the mapping is pre-registered and the
+    corresponding profile-to-text realization is independently assessed.
+  - Unmapped or non-realized dimensions are non-identifiable, not candidate errors.
+mappings:
+  concern_theme:
+    candidate_text_dimension: concern_themes
+    status: provisional_requires_human_review
+    score_b_eligible: false
+    note: Similar vocabulary does not prove construct equivalence or textual realization.
+  state_tendency:
+    candidate_text_dimension: expressed_affect
+    status: provisional_requires_human_review
+    score_b_eligible: false
+    note: Profile prior is not an observed state in a particular text.
+  response_tendency:
+    candidate_text_dimension: interpersonal_stances
+    status: provisional_requires_human_review
+    score_b_eligible: false
+    note: The response may not be expressed in every text.
+  concern_salience:
+    candidate_text_dimension: null
+    status: unmapped
+    score_b_eligible: false
+  self_appraisal:
+    candidate_text_dimension: null
+    status: unmapped
+    score_b_eligible: false
+  ambivalence:
+    candidate_text_dimension: null
+    status: unmapped
+    score_b_eligible: false
+  profile_disclosure:
+    candidate_text_dimension: null
+    status: unmapped
+    score_b_eligible: false

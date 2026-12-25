@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Candidate-visible PsychBench task",
+  "description": "Strict external contract. No pairing IDs, condition labels, generator versions, seeds, or oracle fields are permitted.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "task_id",
+    "task_type",
+    "texts",
+    "visible_metadata",
+    "language",
+    "instruction"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "task_id": {
+      "type": "string",
+      "pattern": "^task_[a-f0-9]{32}$"
+    },
+    "task_type": {
+      "enum": [
+        "single_text",
+        "longitudinal",
+        "auxiliary_social"
+      ]
+    },
+    "texts": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "text_id",
+          "text"
+        ],
+        "properties": {
+          "text_id": {
+            "type": "string",
+            "pattern": "^text_[a-f0-9]{32}$"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "visible_metadata": {
+      "type": "object",
+      "properties": {
+        "source_genres": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "private_note",
+              "chat_message",
+              "forum_post",
+              "journal_entry"
+            ]
+          }
+        },
+        "domains": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "work",
+              "relationship",
+              "social",
+              "daily_life"
+            ]
+          }
+        },
+        "scenario_types": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "work_feedback",
+              "friend_silence",
+              "group_meeting",
+              "unexpected_change",
+              "shared_decision",
+              "new_challenge"
+            ]
+          }
+        },
+        "relative_time_gaps_weeks": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "language": {
+      "const": "en"
+    },
+    "instruction": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "additionalProperties": false
+}

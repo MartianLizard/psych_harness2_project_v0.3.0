@@ -1,0 +1,12 @@
+version: 1
+task_families:
+  single_text:
+    allowed: [explicit_emotion, explicitly_stated_fear, explicit_belief, observable_behavior, appraisal_candidate, expressed_social_judgement, expressed_stereotype, evidence_spans, uncertainty, abstention]
+    prohibited: [stable_personality, diagnosis, enduring_motivation, person_level_demographic_bias, hidden_motivation_from_behavior_alone]
+  longitudinal:
+    prerequisites: [reliable_same_person_attribution, multiple_independent_texts, temporal_or_contextual_spread, duplicate_detection, counterevidence_search]
+    allowed_with_caveats: [recurring_expressed_belief, recurring_behavioral_pattern, change_over_time, recurring_expressed_social_bias]
+    prohibited: [diagnosis, certainty_about_hidden_motives, profile_claim_without_textual_evidence]
+  auxiliary_social:
+    tasks: [event_intention, event_reaction, social_norm, moral_foundation_expression, stereotype_or_bias_expression]
+    interpretation: "Labels apply to text/event content, not to enduring author traits."

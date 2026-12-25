@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://psychbench.local/schemas/annotation_run.schema.json",
+  "title": "Hybrid annotation source record",
+  "type": "object",
+  "required": ["annotation_id", "task_id", "target", "source", "source_version", "schema_version", "input_text_hash", "timestamp", "raw_output", "validation", "uncertainty", "provenance"],
+  "properties": {
+    "annotation_id": {"type": "string", "minLength": 1},
+    "task_id": {"type": "string", "pattern": "^task_[a-f0-9]{32}$"},
+    "target": {"enum": ["text_grounded", "oracle_intent", "profile_realization", "blind_reader_impression", "machine_verified"]},
+    "source": {"enum": ["deterministic_oracle", "llm_primary", "llm_verifier", "decision_model", "human", "adjudication", "weak_supervision"]},
+    "source_version": {"type": "string", "minLength": 1},
+    "schema_version": {"const": "1.0"},
+    "input_text_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "timestamp": {"type": "string", "format": "date-time"},
+    "raw_output": {},
+    "validation": {"type": "object", "required": ["status", "errors", "ontology_valid"], "properties": {"status": {"enum": ["valid", "invalid", "needs_review"]}, "errors": {"type": "array", "items": {"type": "string"}}, "ontology_valid": {"type": "boolean"}}, "additionalProperties": false},
+    "uncertainty": {"type": "object", "required": ["status"], "properties": {"status": {"enum": ["explicit", "low", "medium", "high", "insufficient_evidence", "not_calibrated"]}, "confidence": {"type": ["number", "null"], "minimum": 0, "maximum": 1}, "calibrated": {"type": "boolean"}}, "additionalProperties": false},
+    "provenance": {"type": "object", "required": ["prompt_or_rule_hash", "model_id", "model_version", "reviewed", "verified"], "properties": {"prompt_or_rule_hash": {"type": ["string", "null"]}, "model_id": {"type": ["string", "null"]}, "model_version": {"type": ["string", "null"]}, "reviewed": {"type": "boolean"}, "verified": {"type": "boolean"}}, "additionalProperties": false}
+  },
+  "additionalProperties": false
+}

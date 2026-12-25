@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "psychbench-harness2"
+dynamic = ["version"]
+description = "Synthetic benchmark and evaluation scaffold for text-grounded psychological/social-cognition analysis"
+readme = "README.md"
+requires-python = ">=3.11"
+license = {text = "MIT"}
+dependencies = ["PyYAML>=6.0", "jsonschema>=4.20"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+psychbench = "psychbench.cli:main"
+
+[tool.setuptools.dynamic]
+version = {attr = "psychbench.__version__"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+markers = ["integration: requires an explicitly configured local llama.cpp server"]

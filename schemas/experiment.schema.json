@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Reproducible benchmark experiment manifest",
+  "type": "object",
+  "required": ["experiment_id", "created_at", "candidate", "task_set_hash", "seed", "metadata_condition", "harness2", "budget", "output_hash"],
+  "properties": {
+    "experiment_id": {"type": "string"},
+    "created_at": {"type": "string", "format": "date-time"},
+    "candidate": {"type": "object", "required": ["system_name", "model_version", "prompt_hash"], "properties": {"system_name": {"type": "string"}, "model_version": {"type": "string"}, "provider": {"type": ["string", "null"]}, "prompt_hash": {"type": "string"}, "component_hashes": {"type": "object"}}},
+    "task_set_hash": {"type": "string"},
+    "seed": {"type": "integer"},
+    "metadata_condition": {"type": "string"},
+    "harness2": {"type": "object", "properties": {"upstream_commit": {"type": ["string", "null"]}, "mode": {"enum": ["none", "parallel", "sequential"]}, "k": {"type": "integer", "minimum": 0}}},
+    "budget": {"type": "object", "properties": {"max_model_calls": {"type": "integer", "minimum": 0}, "max_cost": {"type": ["number", "null"], "minimum": 0}, "max_runtime_seconds": {"type": "integer", "minimum": 0}}},
+    "output_hash": {"type": "string"},
+    "notes": {"type": "string"}
+  },
+  "additionalProperties": false
+}

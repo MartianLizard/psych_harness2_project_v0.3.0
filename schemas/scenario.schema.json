@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Synthetic scenario",
+  "type": "object",
+  "required": ["scenario_id", "description", "domain"],
+  "properties": {
+    "scenario_id": {"type": "string"},
+    "description": {"type": "string", "minLength": 1},
+    "domain": {"enum": ["work", "relationship", "social", "daily_life"]},
+    "roles": {"type": "array", "items": {"type": "string"}},
+    "context_variables": {"type": "object"},
+    "counterfactual_family_id": {"type": ["string", "null"]}
+  },
+  "additionalProperties": false
+}

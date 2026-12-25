@@ -1,0 +1,12 @@
+version: 1
+intended_use: research_only
+public_inference_endpoint: false
+fine_tuning_enabled: false
+cloud_provisioning_enabled: false
+paid_model_calls_enabled: false
+third_party_dataset_download_enabled: false
+candidate_oracle_access: false
+candidate_network_access: false
+locked_test_feedback_to_recursive_improver: false
+require_explicit_user_approval_for_costs: true
+fail_closed: true

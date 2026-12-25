@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Canonical synthetic text record (private generation store)",
+  "type": "object",
+  "required": ["text_id", "person_id", "scenario_id", "sequence_index", "relative_day", "source_genre", "domain", "text", "generator_version"],
+  "properties": {
+    "text_id": {"type": "string"},
+    "person_id": {"type": "string"},
+    "scenario_id": {"type": "string"},
+    "sequence_index": {"type": "integer", "minimum": 0},
+    "relative_day": {"type": "integer", "minimum": 0},
+    "source_genre": {"enum": ["private_note", "chat_message", "forum_post", "journal_entry"]},
+    "domain": {"enum": ["work", "relationship", "social", "daily_life"]},
+    "text": {"type": "string", "minLength": 1},
+    "generator_version": {"type": "string"}
+  },
+  "additionalProperties": false
+}

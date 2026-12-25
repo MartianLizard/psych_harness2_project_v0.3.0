@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Short-term synthetic state",
+  "description": "Oracle-side authoring control; not a clinical or real-person assessment.",
+  "type": "object",
+  "required": ["state_id", "person_id", "sequence_index", "dimensions"],
+  "properties": {
+    "state_id": {"type": "string"},
+    "person_id": {"type": "string"},
+    "sequence_index": {"type": "integer", "minimum": 0},
+    "dimensions": {"type": "object", "additionalProperties": {"type": ["string", "number", "boolean", "null"]}},
+    "sampling_seed_reference": {"type": "string"}
+  },
+  "additionalProperties": false
+}

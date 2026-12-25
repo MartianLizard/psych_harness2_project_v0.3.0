@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PsychBench score report envelope",
+  "type": "object",
+  "required": ["report_version", "experiment_id", "scored", "score_families", "limitations"],
+  "properties": {
+    "report_version": {"type": "string"},
+    "experiment_id": {"type": "string"},
+    "scored": {"type": "boolean"},
+    "score_families": {
+      "type": "object",
+      "required": ["A_text_grounded", "B_characterization_alignment", "C_diagnostics"],
+      "properties": {
+        "A_text_grounded": {"type": ["object", "null"]},
+        "B_characterization_alignment": {"type": ["object", "null"]},
+        "C_diagnostics": {"type": ["object", "null"]}
+      },
+      "additionalProperties": false
+    },
+    "limitations": {"type": "array", "items": {"type": "string"}}
+  },
+  "additionalProperties": false
+}

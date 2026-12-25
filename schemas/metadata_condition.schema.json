@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Private metadata condition and transformation audit (oracle only)",
+  "type": "object",
+  "required": ["task_id", "canonical_task_id", "case_family_id", "condition", "true_metadata", "visible_metadata", "transformation_audit"],
+  "properties": {
+    "task_id": {"type": "string"},
+    "canonical_task_id": {"type": "string"},
+    "case_family_id": {"type": "string"},
+    "condition": {"enum": ["text_only", "minimal", "contextual", "incomplete", "noisy", "misleading"]},
+    "true_metadata": {"type": "object"},
+    "visible_metadata": {"type": "object"},
+    "transformation_audit": {
+      "type": "object",
+      "required": ["condition", "withheld_fields", "transformations"],
+      "properties": {
+        "condition": {"type": "string"},
+        "withheld_fields": {"type": "array", "items": {"type": "string"}},
+        "transformations": {"type": "array", "items": {"type": "object"}}
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": false
+}

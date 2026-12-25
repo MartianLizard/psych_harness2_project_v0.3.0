@@ -1,0 +1,75 @@
+# PsychBench v0.3.0 implementation report
+
+**Date:** 2026-12-25  
+**Scope:** approved v0.3.0 foundation changes and coding-agent handoff  
+**Research status:** scaffold only; no human annotation, model evaluation, clinical validation or research-valid synthetic simulator
+
+## Implemented
+
+1. Generation now requires a new run path, writes to a temporary directory, validates the completed output, and atomically publishes without replacing an existing path (Linux uses `renameat2(RENAME_NOREPLACE)`).
+2. The output structure is `candidate/tasks/`, `private/generation.sqlite`, `oracle/oracle.sqlite` and `generation_manifest.json`.
+3. Candidate tasks use a strict schema with only schema version, opaque task ID, task type, text IDs/text, permitted visible metadata, language and instruction.
+4. Per-run random HMAC key creates opaque task aliases and task-scoped text aliases. Canonical IDs, cross-condition linkage, seed, profiles and HMAC key are private in the oracle store.
+5. Paired metadata conditions now implement text-only, minimal coarse time gaps, contextual, incomplete, plausible noisy source-genre substitution and deliberately misleading domain substitution. Transformation history and true metadata remain private.
+6. Generation uses independent deterministic random streams for profile, scenario, intention, state, language and source sampling.
+7. Candidate and prediction schemas were revised. Prediction validation checks task binding, text-ID membership, half-open Unicode code-point offsets and exact quote equality.
+8. Two separate ontology files and a provisional crosswalk were added. No Score B mapping is enabled by default.
+9. YAML configuration is loaded at runtime. Safety settings, score-family hierarchy and the implemented smoke-generator mode fail closed when changed outside approved defaults.
+10. A rootless Podman single-task runner is provided with network disabled, one read-only task mount, one fresh writable output mount, read-only root filesystem, dropped capabilities, no-new-privileges and basic resource limits.
+11. Scoring helper defects were corrected: longitudinal boundary tripwires now run, empty claims do not receive a perfect support rate, Score B is a pure signed delta, and macro-F1 rejects mismatched lengths.
+12. Added schemas for scenario, state, text, generation intent, split manifests, blind-reader impressions and score-report envelopes.
+13. Added implementation status and detailed coding-agent brief for all remaining research-grade work.
+
+## 2026-12-25 continuation update
+
+Local Python tooling was missing at the start of this continuation; the environment now has Python 3.13 in `.venv`, installed from the project’s declared PyYAML, jsonschema and pytest dependencies via editable installation.
+
+### Verified additions
+
+- Added explicit versioned generation-stage contracts and two additional offline deterministic backend families.
+- Added documented per-dimension synthetic authoring effects; all allow absence/non-realization.
+- Added ontology/crosswalk validation, person-held-out manifest generation, candidate leakage audit, annotation-offset validation and prediction freeze primitives.
+- Added offline CLI commands for ontology validation, split creation, leakage audit, prediction freeze and generation specification.
+
+### Verification performed
+
+| Check | Result |
+|---|---|
+| `.venv/bin/python -m pytest -q` | **101 passed** (plus one optional real-server test skipped unless explicitly configured) |
+| `python scripts/verify_repo.py` | **Passed** — 14 JSON Schemas, 9 YAML files, local-only config checks and required files |
+| `python -m compileall -q src tests scripts` | **Passed** |
+| `bash -n scripts/run_candidate_isolated.sh scripts/run_local_demo.sh` | **Passed** |
+| Editable package install, no build isolation/no dependencies | **Passed**; package version 0.3.0 |
+| CLI help | **Passed** |
+| End-to-end CLI generation | **Passed** — 2 people, 2 texts/person, 36 candidate tasks |
+| Run integrity validation | **Passed** — candidate/schema, SQLite, private pairing, metadata and content-fingerprint checks |
+| CLI smoke-test report | **Passed** — correctly reports `scored: false` |
+
+## Not verified / not implemented
+
+- Podman was not installed in the execution environment. The wrapper was syntax-checked, but no actual container was started and no adversarial filesystem/network attack test was run.
+- The smoke generator is not research-valid. Several sampled profile dimensions still do not influence text in a controlled way; there are no validated multiple generator families, stratified quotas or matched counterfactual families.
+- Metadata transformations are executable and auditable, but perturbation distributions and ecological plausibility have not been independently reviewed or preregistered.
+- There is no grouped split generator, deduplication engine or complete leakage audit.
+- There is no annotation UI/workflow, annotator assignment scheduler, adjudication system or reliability analysis.
+- There is no production Score A/B/C evaluator. `scoring.py` still contains helper functions and lexical warning tripwires only.
+- Dataset adapters/rights verification are not implemented.
+- No Harness² upstream commit is pinned and no working adapter exists.
+- No model/API calls, cloud provisioning, dataset downloads, fine-tuning or public endpoint were used.
+
+## Reproduction
+
+```bash
+python -m pip install -e '.[dev]'
+python -m pytest -q
+python scripts/verify_repo.py
+psychbench generate --seed 41 --people 2 --texts-per-person 2 --out runs/my-new-run
+psychbench validate runs/my-new-run
+psychbench smoke-test runs/my-new-run --out reports/my-new-run-smoke.json
+```
+
+Use a new run path each time. Never mount the run root, `private/` or `oracle/` into a candidate container. Process one task file per fresh isolated session.
+
+## Next implementation source
+
+`CODING_AGENT_IMPLEMENTATION_BRIEF.md` is the authoritative detailed assignment for the remaining work. `IMPLEMENTATION_STATUS.md` is the concise inventory of what v0.3.0 really implements.

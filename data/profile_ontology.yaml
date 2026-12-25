@@ -1,0 +1,28 @@
+version: 1
+name: synthetic_profile_authoring_controls
+status: provisional_authoring_schema
+note: >-
+  These dimensions control synthetic text generation only. They are not validated
+  psychological constructs, latent human truth, diagnostic labels, or candidate targets.
+dimensions:
+  concern_theme:
+    values: [rejection, failure, uncertainty, loss_of_control, fairness, belonging, competence, safety, none]
+    generator_effect: selects a possible content theme; realization is probabilistic
+  concern_salience:
+    values: [low, medium, high]
+    generator_effect: planned to affect probability and prominence of expression; not fully implemented in smoke generator
+  state_tendency:
+    values: [calm, anxious, frustrated, sad, hopeful, mixed, neutral]
+    generator_effect: prior for short-term state sampling; not a stable trait
+  response_tendency:
+    values: [approach, avoid, appease, confront, negotiate, observe, mixed]
+    generator_effect: influences possible observable response language
+  self_appraisal:
+    values: [self_doubt, self_trust, context_dependent, unspecified]
+    generator_effect: planned authoring control; not fully implemented in smoke generator
+  ambivalence:
+    values: [true, false]
+    generator_effect: planned influence on mixed or conflicting expression; not fully implemented in smoke generator
+  profile_disclosure:
+    values: [subtle, partial, low, none]
+    generator_effect: controls explicitness only when implemented; not content truth

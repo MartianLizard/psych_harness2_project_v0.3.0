@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Blind reader impression",
+  "description": "Reader interpretation of candidate-visible content only; reader never sees hidden profiles or generation intent.",
+  "type": "object",
+  "required": ["impression_id", "task_id", "reader_id", "perceived_characterization", "uncertainty"],
+  "properties": {
+    "impression_id": {"type": "string"},
+    "task_id": {"type": "string", "pattern": "^task_[a-f0-9]{32}$"},
+    "reader_id": {"type": "string"},
+    "perceived_characterization": {"type": "array", "items": {"type": "object", "required": ["dimension", "description", "confidence"], "properties": {"dimension": {"type": "string"}, "description": {"type": "string"}, "confidence": {"type": "number", "minimum": 0, "maximum": 1}, "evidence_spans": {"type": "array", "items": {"type": "object", "required": ["text_id", "start", "end", "quote"], "properties": {"text_id": {"type": "string"}, "start": {"type": "integer", "minimum": 0}, "end": {"type": "integer", "minimum": 1}, "quote": {"type": "string"}}, "additionalProperties": false}}}, "additionalProperties": false}},
+    "uncertainty": {"enum": ["low", "medium", "high", "insufficient_evidence"]},
+    "cannot_conclude": {"type": "array", "items": {"type": "string"}}
+  },
+  "additionalProperties": false
+}

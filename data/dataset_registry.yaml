@@ -1,0 +1,103 @@
+version: 2
+policy: >-
+  Candidate register only. No dataset is downloaded or redistributed by this project.
+  Every entry remains unverified until exact version, licence, source rights, privacy,
+  access terms, and lineage are reviewed and recorded.
+resources:
+  - id: CODIPAD
+    role: primary_candidate
+    task_families: [cognitive_distortion_expression]
+    use_candidates: [development, external_test]
+    status: unverified
+    caveats: [verify_2026_release_and_version, verify_license_and_source_rights, patient_discourse_privacy, organic_vs_synthetic_provenance, parent_question_grouping, overlap_with_therapistqa]
+  - id: CBT-Bench
+    role: focused_auxiliary
+    subsets: [CBT-PC, CBT-FC]
+    task_families: [core_belief_expression]
+    status: unverified
+    caveats: [small_sample, verify_cc_by_nc_4_0, source_overlap_with_therapistqa, fine_grained_label_ambiguity]
+  - id: TherapistQA
+    role: source_lineage
+    task_families: [cognitive_distortion_expression, core_belief_expression]
+    status: unverified
+    caveats: [sensitive_patient_text, source_rights, overlap_with_derived_corpora]
+  - id: Shreevastava_Foltz
+    role: source_lineage
+    task_families: [cognitive_distortion_expression]
+    status: unverified
+    caveats: [check_codipad_parent_question_overlap, do_not_claim_independent_validation_without_lineage_audit]
+  - id: A-RSQ
+    role: construct_reference
+    task_families: [rejection_sensitivity_construct]
+    status: instrument_not_text_dataset
+    caveats: [not_free_text_gold, do_not_predict_questionnaire_score_from_text_without_validation]
+  - id: ATOMIC_ATOMIC2020
+    role: auxiliary
+    task_families: [event_intent, event_need, event_want, event_effect, event_reaction]
+    status: unverified
+    caveats: [commonsense_relations_not_actual_private_motives, verify_release_and_license]
+  - id: Event2Mind
+    role: auxiliary
+    task_families: [event_intent, event_reaction]
+    status: unverified
+    caveats: [plausible_inference_not_verified_state, multiple_valid_answers, verify_license]
+  - id: Social_Chemistry_101
+    role: auxiliary
+    task_families: [social_norm, situational_judgment]
+    status: unverified
+    caveats: [cultural_context, annotator_population, norms_not_author_traits, verify_license]
+  - id: SBIC_Social_Bias_Frames
+    role: auxiliary
+    task_families: [bias_frame, stereotype_target]
+    status: unverified
+    caveats: [sensitive_offensive_content, label_text_not_author_trait, annotator_agreement, demographic_coverage, verify_license]
+  - id: MFTC
+    role: auxiliary
+    task_families: [moral_foundation_expression]
+    status: unverified
+    caveats: [twitter_domain, moral_language_not_stable_author_morality, verify_version_and_license]
+  - id: MFRC
+    role: auxiliary
+    task_families: [moral_foundation_expression]
+    status: unverified
+    caveats: [reddit_domain, moral_language_not_stable_author_morality, verify_version_and_license]
+  - id: SocialIQA
+    role: auxiliary
+    task_families: [social_commonsense_qa]
+    status: unverified
+    caveats: [qa_benchmark_not_psychological_labels, preserve_official_splits, verify_license]
+  - id: GoEmotions
+    role: auxiliary
+    task_families: [emotion_expression]
+    status: unverified
+    caveats: [reddit_domain, emotion_label_not_internal_state, class_imbalance, verify_license]
+  - id: EmpatheticDialogues
+    role: auxiliary
+    task_families: [empathetic_context, emotion_expression]
+    status: unverified
+    caveats: [dialogue_context_not_hidden_trait_ground_truth, verify_license]
+  - id: ISEAR
+    role: construct_reference
+    task_families: [self_reported_emotion]
+    status: unverified
+    caveats: [elicited_self_report, historical_sample, verify_rights_and_label_definitions]
+  - id: PATTERNREFRAME
+    role: auxiliary
+    task_families: [negative_thought, cognitive_reframe]
+    status: unverified
+    caveats: [generated_or_elicited_content, not_naturalistic_gold, verify_version_and_license]
+  - id: C2D2
+    role: future_multilingual
+    task_families: [cognitive_distortion_expression]
+    status: excluded_from_english_v1
+    caveats: [chinese_language, later_language_transfer_only]
+  - id: Indonesian_CBT
+    role: future_multilingual
+    task_families: [cognitive_distortion_expression]
+    status: excluded_from_english_v1
+    caveats: [indonesian_language, translation_provenance_if_english_version_used]
+  - id: IYAA
+    role: restricted_future_candidate
+    task_families: [attachment_related_multimodal]
+    status: excluded_from_initial_release
+    caveats: [restricted_access, non_english, multimodal, small_sample]

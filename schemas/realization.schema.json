@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Profile-to-text realization annotation (separate panel)",
+  "type": "object",
+  "required": ["realization_id", "canonical_text_id", "profile_dimension", "status", "evidence_spans", "counterevidence"],
+  "properties": {
+    "realization_id": {"type": "string"},
+    "canonical_text_id": {"type": "string"},
+    "profile_dimension": {"type": "string"},
+    "status": {"enum": ["expressed", "partly_expressed", "contradicted", "ambiguous", "not_expressed", "not_assessable"]},
+    "strength": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+    "evidence_spans": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["start", "end", "quote"],
+        "properties": {
+          "start": {"type": "integer", "minimum": 0},
+          "end": {"type": "integer", "minimum": 1},
+          "quote": {"type": "string", "minLength": 1}
+        },
+        "additionalProperties": false
+      }
+    },
+    "counterevidence": {"type": "array", "items": {"type": "string"}},
+    "rationale": {"type": "string"},
+    "annotator_id": {"type": "string"}
+  },
+  "additionalProperties": false
+}

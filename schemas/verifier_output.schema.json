@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://psychbench.local/schemas/verifier_output.schema.json",
+  "title": "Independent semantic annotation verification",
+  "type": "object",
+  "required": ["verification_status", "claim_result", "issues", "explanation", "relevant_evidence", "confidence", "verifier_model", "prompt_version", "abstained"],
+  "properties": {
+    "verification_status": {"enum": ["supported", "unsupported", "uncertain", "invalid"]},
+    "claim_result": {"enum": ["supported", "unsupported", "overstated", "attribution_error", "negation_error", "temporal_error", "ontology_error", "missing_evidence", "abstain"]},
+    "issues": {"type": "array", "items": {"type": "string"}},
+    "explanation": {"type": "string"},
+    "relevant_evidence": {"type": "array", "items": {"type": "object", "required": ["text_id", "start", "end", "quote"], "properties": {"text_id": {"type": "string"}, "start": {"type": "integer", "minimum": 0}, "end": {"type": "integer", "minimum": 1}, "quote": {"type": "string", "minLength": 1}}, "additionalProperties": false}},
+    "confidence": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+    "verifier_model": {"type": "object", "required": ["model_id", "model_version", "provider"], "properties": {"model_id": {"type": "string", "minLength": 1}, "model_version": {"type": "string", "minLength": 1}, "provider": {"type": "string", "enum": ["llamacpp"]}}, "additionalProperties": false},
+    "prompt_version": {"type": "string", "minLength": 1},
+    "abstained": {"type": "boolean"}
+  },
+  "additionalProperties": false
+}

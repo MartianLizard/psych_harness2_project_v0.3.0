@@ -1,0 +1,17 @@
+version: 1
+schema_version: "1.0"
+language: en
+mode: deterministic_smoke_test
+people: 20
+texts_per_person: 3
+metadata_conditions: [text_only, minimal, contextual, incomplete, noisy, misleading]
+profile_sample_design: independent_stage_random_streams_smoke
+include_neutral_profiles: true
+include_ambivalence: true
+include_profile_text_contradictions: true
+include_non_identifiable_cases: true
+include_same_text_different_profile_controls: false
+include_same_profile_different_wording: false
+include_state_trait_contrasts: true
+seed_required: true
+warning: "The bundled generator is a pipeline smoke test, not a validated human simulator. Stratified quotas, matched counterfactual families, and multiple independent generation backends remain future work."

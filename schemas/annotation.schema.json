@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Blinded text-grounded annotation",
+  "type": "object",
+  "required": ["annotation_id", "task_id", "track", "annotator_id", "claims", "case_uncertainty"],
+  "properties": {
+    "annotation_id": {"type": "string"},
+    "task_id": {"type": "string", "pattern": "^task_[a-f0-9]{32}$"},
+    "track": {"const": "text_grounded"},
+    "annotator_id": {"type": "string"},
+    "claims": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["category", "claim", "support_level", "evidence_spans"],
+        "properties": {
+          "category": {"type": "string"},
+          "subcategory": {"type": ["string", "null"]},
+          "claim": {"type": "string"},
+          "support_level": {"enum": ["explicit", "strongly_implied", "weak_or_ambiguous", "unsupported"]},
+          "evidence_spans": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["text_id", "start", "end", "quote"],
+              "properties": {
+                "text_id": {"type": "string", "pattern": "^text_[a-f0-9]{32}$"},
+                "start": {"type": "integer", "minimum": 0},
+                "end": {"type": "integer", "minimum": 1},
+                "quote": {"type": "string", "minLength": 1}
+              },
+              "additionalProperties": false
+            }
+          },
+          "speaker": {"type": ["string", "null"]},
+          "target": {"type": ["string", "null"]},
+          "temporal_scope": {"type": "string"},
+          "modality": {"type": "string"},
+          "alternatives": {"type": "array", "items": {"type": "string"}},
+          "confidence": {"type": "number", "minimum": 0, "maximum": 1}
+        },
+        "additionalProperties": false
+      }
+    },
+    "case_uncertainty": {"enum": ["low", "medium", "high", "insufficient_evidence"]},
+    "cannot_conclude": {"type": "array", "items": {"type": "string"}},
+    "adjudication": {"type": ["string", "null"]}
+  },
+  "additionalProperties": false
+}

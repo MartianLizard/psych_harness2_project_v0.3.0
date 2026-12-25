@@ -1,0 +1,16 @@
+version: 1
+name: text_grounded_annotation_ontology
+status: draft_for_annotation_pilot
+note: >-
+  This is the text-grounded annotation vocabulary, not a hidden profile ontology
+  and not a validated psychological instrument. Labels apply to supplied text and
+  candidate-visible context only. Human annotation and expert review are required
+  before treating mappings or categories as gold.
+dimensions:
+  expressed_affect: [calm, anxious, frustrated, sad, hopeful, mixed, neutral]
+  concern_themes: [rejection, failure, uncertainty, loss_of_control, fairness, belonging, competence, safety, none]
+  appraisal_styles: [catastrophizing, mind_reading, all_or_nothing, overgeneralization, personalization, discounting_positive, balanced, insufficient_evidence]
+  interpersonal_stances: [approach, avoid, appease, confront, negotiate, observe, mixed]
+  confidence_in_claim: [low, medium, high, not_expressed]
+  social_content: [none, norm_reference, moral_judgement, stereotype_expression, group_generalization, prosocial_intent, harmful_intent]
+  temporal_scope: [single_event, recurring_claim, hypothetical, retrospective, future_oriented]

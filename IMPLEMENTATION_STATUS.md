@@ -1,0 +1,52 @@
+# Implementation status — v0.3.0 foundation + offline pipeline additions
+
+This document is authoritative for what the checked-in code actually does. Design specifications may describe future goals; they do not imply those features exist.
+
+## Implemented in v0.3.0
+
+| Area | Implemented behaviour | Remaining limitation |
+|---|---|---|
+| Immutable generation | New run path required; refuses overwrite; writes to a same-filesystem temporary directory and atomically publishes on success | Crash-recovery cleanup and concurrent-run orchestration are basic |
+| Run layout | `candidate/tasks/`, `private/generation.sqlite`, `oracle/oracle.sqlite`, manifest | SQLite access service and separate evaluator process not implemented |
+| Candidate schema | Strict field whitelist; no condition/family/generator/seed fields | No complete adapter runtime yet |
+| Opaque identifiers | Per-run HMAC key; task ID and per-task text aliases stored privately | Threat-model review and multi-tenant key management not implemented |
+| Metadata conditions | Text-only, minimal, contextual, incomplete, noisy and misleading transformations | Statistical perturbation distributions and ecological validity require research review |
+| Private audit | Oracle DB stores true metadata, visible metadata, conditions and transformations | Full leakage-audit report and adversarial test candidate remain to be built |
+| Config loading | All YAML configs are loaded; local-only safety and the A-primary/B-secondary/C-separate invariants fail closed; only deterministic smoke generation mode is accepted | Full config JSON Schema validation and component-specific config enforcement remain incomplete |
+| Candidate container | Podman single-task starter enforces rootless mode, disables network, restricts mounts/capabilities and applies basic resource limits | Podman was unavailable in the build environment; real container/adversarial execution was not tested; no Harness² runner or model gateway |
+| Prediction schema | Atomic claims, structured evidence spans, attribution, scope, modality and probability confidence | No complete prediction ingestion/evaluation pipeline |
+| Scoring helpers | Strict macro-F1 length checking, signed Score B delta helper and basic lexical boundary tripwire | No production Score A/B/C evaluator; lexical tripwire is not semantic adjudication |
+| Ontology | Separate profile-authoring and text-annotation vocabularies with a provisional crosswalk | Crosswalk is unreviewed and Score B ineligible by default |
+| Schemas | Added scenario/state/text/intent/split/reader-impression/score-report schemas | Not every schema is yet wired into runtime validation |
+| Tests | Foundation unit/integration tests covering generation, pairing, metadata, aliases, config, prediction spans and metric regressions; additional offline pipeline fixtures | Container adversarial/security tests, cross-platform CI and complete candidate execution pending |
+| Offline pipeline primitives | Ontology/crosswalk validation, person-held-out manifest generation, candidate leakage audit, annotation-offset validation and prediction freeze | No human pilot, statistical split audit, independent trusted process or immutable freeze store |
+| Generation stage contracts and backends | Versioned stage contracts, deterministic separated stage streams, curated seeded family and structurally distinct family, declared dimension effects | Not wired into the primary smoke generator; no stratified pilot quotas or human-review acceptance |
+| Offline Score A fixture evaluator | Text-grounded-only annotation input, task binding, exact/relaxed span metrics, macro-F1, missing-prediction coverage, unsupported claims and boundary violations | Semantic adjudication, calibration, PR-AUC, confidence intervals, annotation disagreement and separate trusted evaluator process remain pending |
+| Hybrid annotation primitives | Append-only provenance records, private deterministic oracle export, local-only model adapter contracts, deterministic verification, disagreement aggregation and review/audit queue generation | Persistent human pilot and complete adjudication workflow remain |
+| Local model inference | Loopback-only llama.cpp/OpenAI-compatible HTTP backend, timeout/error classes, schema validation, reproducible config hashing and optional real-server test | Real-server execution depends on an externally started loopback llama.cpp server |
+| Persistent annotation database | SQLite migrations, runs, tasks, annotations, evidence, verification, adjudication, provenance and backup/export | Operational assignment/reliability reporting still need CLI/report expansion |
+| Semantic verification/adjudication | Separate verifier output schema, independent persisted verification results and corrected adjudication records | Real separate verifier model execution is not yet exposed as a complete CLI run |
+| Reliability primitives | Cohen kappa, Fleiss kappa, percent agreement, span exact/IoU/overlap and multi-label agreement | Krippendorff alpha, confidence intervals and expanded persisted report generation remain |
+| Calibration/abstention | Brier score, reliability bins, ECE and risk-coverage/false-acceptance reports | No held-out calibration fit method or reliability diagram rendering |
+| Full pipeline evaluation | Claim extraction, exact/overlap evidence, attribution, negation, temporal and source-separation reports | Semantic claim equivalence and confidence intervals remain |
+| Grouped split and duplicate primitives | Person-held-out and grouped manifest generation, paired-family checks, exact/near-duplicate fingerprints and negative split fixtures | Scenario/template/generator lineage is not complete for external data; no immutable freeze-store or oversized-component analysis |
+| Versioning | Package and source version aligned at 0.3.0 via dynamic package metadata | Lockfile and CI release automation pending |
+
+## Explicitly not implemented
+
+- Research-valid human-simulation generator or multiple validated generator families.
+- Stratified sampling quotas, matched counterfactual family generation, profile-dimension realization model.
+- Full metadata-noise distributions or preregistered experiment randomizer.
+- Full ontology review and expert-approved profile-to-text crosswalk.
+- Grouped train/development/locked-test split generator and deduplication pipeline.
+- Human annotation UI, assignment scheduler, training/calibration, adjudication and inter-rater reliability.
+- Real local or hosted LLM semantic annotation and separate semantic verification model calls.
+- Claim-level semantic matching, evidence span scoring, calibration, abstention curves and complete Score A.
+- The offline freeze primitive is not an independent evaluator or trusted separate process.
+- Production Score B eligibility/aggregation and Score C diagnostics.
+- Auxiliary dataset ingestion/normalization adapters and license verification.
+- Baseline candidate orchestration, model adapters and cost/latency tracking.
+- Pinned Harness² compatibility report and working Harness² task adapter.
+- Fully adversarial security validation, write-only sink, evaluator isolation and secure result collection.
+
+Do not present any item in the second table as completed merely because a design document or schema exists.
