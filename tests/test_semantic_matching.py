@@ -4,6 +4,7 @@ from psychbench.semantic_matching import (
     deterministic_match,
     hybrid_evaluation,
     strict_evaluation,
+    maximum_weight_matching,
 )
 
 
@@ -42,3 +43,22 @@ def test_structured_claim_preserves_polarity_subject_and_temporal_scope():
     assert claim["polarity"] == "positive"
     assert claim["modality"] == "uncertain"
     assert claim["temporal_scope"] == "retrospective"
+
+
+def test_maximum_weight_matching_reroutes_to_preserve_cardinality():
+    result = maximum_weight_matching([
+        [{"reference_index": 0, "similarity": 0.9}, {"reference_index": 1, "similarity": 0.8}],
+        [{"reference_index": 0, "similarity": 0.85}],
+    ], predicted_count=2, reference_count=2)
+    assert {(item["predicted_index"], item["reference_index"]) for item in result["matches"]} == {(0, 1), (1, 0)}
+    assert result["unmatched_predictions"] == []
+    assert result["unmatched_references"] == []
+
+
+def test_strict_evaluation_enforces_one_to_one_counts():
+    duplicate = _claim("I feel worried today.")
+    result = strict_evaluation([duplicate, duplicate], [duplicate])
+    assert result["precision"] == 0.5
+    assert result["recall"] == 1.0
+    assert result["unmatched_references"] == 0
+    assert result["unmatched_predictions"] == 1

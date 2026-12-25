@@ -6,7 +6,10 @@ database contains no profile or generator oracle joins.
 from __future__ import annotations
 
 import json
+import math
+import os
 import sqlite3
+from contextlib import nullcontext
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -14,7 +17,7 @@ from typing import Any, Iterable
 
 from jsonschema import Draft202012Validator
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 5
 allowed_decisions = {"accepted", "corrected", "insufficient_evidence", "no_consensus"}
 
 
@@ -199,6 +202,175 @@ MIGRATIONS = {
 
     CREATE INDEX batch_result_idx ON model_batch_results(batch_run_id, task_id, stage);
     """,
+    4: """
+    CREATE TABLE calibration_datasets (
+        dataset_id TEXT PRIMARY KEY,
+        model_id TEXT NOT NULL,
+        model_version TEXT NOT NULL,
+        split_id TEXT NOT NULL,
+        role TEXT NOT NULL CHECK (role IN ('calibration', 'evaluation')),
+        content_sha256 TEXT NOT NULL,
+        sample_count INTEGER NOT NULL CHECK (sample_count > 0),
+        created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE calibration_samples (
+        dataset_id TEXT NOT NULL REFERENCES calibration_datasets(dataset_id) ON DELETE RESTRICT,
+        sample_id_sha256 TEXT NOT NULL,
+        confidence REAL CHECK (confidence IS NULL OR confidence BETWEEN 0.0 AND 1.0),
+        correct INTEGER NOT NULL CHECK (correct IN (0, 1)),
+        abstained INTEGER NOT NULL CHECK (abstained IN (0, 1)),
+        PRIMARY KEY(dataset_id, sample_id_sha256)
+    );
+
+    CREATE TABLE calibration_runs (
+        calibration_run_id TEXT PRIMARY KEY,
+        model_id TEXT NOT NULL,
+        model_version TEXT NOT NULL,
+        method TEXT NOT NULL CHECK (method IN ('temperature_scaling', 'isotonic_regression')),
+        calibration_dataset_id TEXT NOT NULL REFERENCES calibration_datasets(dataset_id) ON DELETE RESTRICT,
+        evaluation_dataset_id TEXT NOT NULL REFERENCES calibration_datasets(dataset_id) ON DELETE RESTRICT,
+        fitted_parameters_json TEXT NOT NULL,
+        calibration_metrics_json TEXT NOT NULL,
+        evaluation_metrics_json TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    );
+
+    CREATE INDEX calibration_samples_dataset_idx ON calibration_samples(dataset_id);
+    CREATE INDEX calibration_runs_model_idx ON calibration_runs(model_id, model_version, created_at);
+    """,
+    5: """
+    CREATE TABLE people (
+        person_id TEXT PRIMARY KEY,
+        link_scope_id TEXT NOT NULL,
+        pseudonym_method TEXT NOT NULL,
+        pseudonym_version TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE provenance_records (
+        provenance_id TEXT PRIMARY KEY,
+        source_type TEXT NOT NULL,
+        source_namespace TEXT,
+        source_record_sha256 TEXT,
+        observation_type TEXT NOT NULL,
+        reporter_person_id TEXT REFERENCES people(person_id) ON DELETE RESTRICT,
+        observer_person_id TEXT REFERENCES people(person_id) ON DELETE RESTRICT,
+        confidence REAL CHECK (confidence IS NULL OR confidence BETWEEN 0.0 AND 1.0),
+        uncertainty_json TEXT NOT NULL,
+        recorded_at TEXT,
+        created_at TEXT NOT NULL,
+        details_json TEXT NOT NULL
+    );
+
+    CREATE TABLE cases (
+        case_id TEXT PRIMARY KEY,
+        case_type TEXT NOT NULL,
+        source_namespace TEXT,
+        source_record_sha256 TEXT,
+        occurred_at TEXT,
+        time_status TEXT NOT NULL,
+        provenance_id TEXT NOT NULL REFERENCES provenance_records(provenance_id) ON DELETE RESTRICT,
+        created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE case_task_links (
+        case_id TEXT NOT NULL REFERENCES cases(case_id) ON DELETE RESTRICT,
+        task_id TEXT NOT NULL REFERENCES annotation_tasks(task_id) ON DELETE RESTRICT,
+        link_type TEXT NOT NULL,
+        provenance_id TEXT REFERENCES provenance_records(provenance_id) ON DELETE RESTRICT,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY(case_id, task_id)
+    );
+
+    CREATE TABLE interactions (
+        interaction_id TEXT PRIMARY KEY,
+        case_id TEXT NOT NULL REFERENCES cases(case_id) ON DELETE RESTRICT,
+        source_namespace TEXT,
+        source_interaction_sha256 TEXT,
+        occurred_at TEXT,
+        time_status TEXT NOT NULL,
+        provenance_id TEXT NOT NULL REFERENCES provenance_records(provenance_id) ON DELETE RESTRICT,
+        created_at TEXT NOT NULL,
+        UNIQUE(source_namespace, source_interaction_sha256)
+    );
+
+    CREATE TABLE interaction_participants (
+        participant_id TEXT PRIMARY KEY,
+        interaction_id TEXT NOT NULL REFERENCES interactions(interaction_id) ON DELETE RESTRICT,
+        person_id TEXT REFERENCES people(person_id) ON DELETE RESTRICT,
+        entity_kind TEXT NOT NULL,
+        provenance_id TEXT NOT NULL REFERENCES provenance_records(provenance_id) ON DELETE RESTRICT,
+        created_at TEXT NOT NULL,
+        CHECK ((entity_kind='person' AND person_id IS NOT NULL) OR (entity_kind<>'person' AND person_id IS NULL))
+    );
+
+    CREATE TABLE participant_roles (
+        role_assertion_id TEXT PRIMARY KEY,
+        participant_id TEXT NOT NULL REFERENCES interaction_participants(participant_id) ON DELETE RESTRICT,
+        role_code TEXT NOT NULL,
+        information_status TEXT NOT NULL,
+        confidence REAL CHECK (confidence IS NULL OR confidence BETWEEN 0.0 AND 1.0),
+        provenance_id TEXT NOT NULL REFERENCES provenance_records(provenance_id) ON DELETE RESTRICT,
+        created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE interaction_context (
+        context_id TEXT PRIMARY KEY,
+        interaction_id TEXT NOT NULL REFERENCES interactions(interaction_id) ON DELETE RESTRICT,
+        dimension TEXT NOT NULL,
+        value_json TEXT,
+        information_status TEXT NOT NULL,
+        confidence REAL CHECK (confidence IS NULL OR confidence BETWEEN 0.0 AND 1.0),
+        provenance_id TEXT NOT NULL REFERENCES provenance_records(provenance_id) ON DELETE RESTRICT,
+        created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE interaction_reports (
+        report_id TEXT PRIMARY KEY,
+        interaction_id TEXT NOT NULL REFERENCES interactions(interaction_id) ON DELETE RESTRICT,
+        reporter_person_id TEXT REFERENCES people(person_id) ON DELETE RESTRICT,
+        reporter_entity_kind TEXT NOT NULL,
+        observer_person_id TEXT REFERENCES people(person_id) ON DELETE RESTRICT,
+        observer_entity_kind TEXT NOT NULL,
+        observation_type TEXT NOT NULL,
+        source_record_sha256 TEXT,
+        provenance_id TEXT NOT NULL REFERENCES provenance_records(provenance_id) ON DELETE RESTRICT,
+        created_at TEXT NOT NULL,
+        CHECK ((reporter_entity_kind='person' AND reporter_person_id IS NOT NULL) OR (reporter_entity_kind<>'person' AND reporter_person_id IS NULL)),
+        CHECK ((observer_entity_kind='person' AND observer_person_id IS NOT NULL) OR (observer_entity_kind<>'person' AND observer_person_id IS NULL))
+    );
+
+    CREATE TABLE relationship_assertions (
+        relationship_assertion_id TEXT PRIMARY KEY,
+        case_id TEXT REFERENCES cases(case_id) ON DELETE RESTRICT,
+        person_a_id TEXT NOT NULL REFERENCES people(person_id) ON DELETE RESTRICT,
+        person_b_id TEXT NOT NULL REFERENCES people(person_id) ON DELETE RESTRICT,
+        relationship_type TEXT NOT NULL,
+        status TEXT NOT NULL,
+        confidence REAL CHECK (confidence IS NULL OR confidence BETWEEN 0.0 AND 1.0),
+        valid_from TEXT,
+        valid_to TEXT,
+        provenance_id TEXT NOT NULL REFERENCES provenance_records(provenance_id) ON DELETE RESTRICT,
+        created_at TEXT NOT NULL,
+        CHECK (person_a_id <> person_b_id)
+    );
+
+    CREATE INDEX interactions_case_idx ON interactions(case_id, occurred_at);
+    CREATE INDEX participants_person_idx ON interaction_participants(person_id, interaction_id);
+    CREATE INDEX participant_roles_code_idx ON participant_roles(role_code, participant_id);
+    CREATE INDEX interaction_context_dimension_idx ON interaction_context(dimension, interaction_id);
+    CREATE INDEX interaction_reports_reporter_idx ON interaction_reports(reporter_person_id, created_at);
+    CREATE INDEX case_task_links_task_idx ON case_task_links(task_id);
+    CREATE INDEX relationship_assertions_people_idx ON relationship_assertions(person_a_id, person_b_id, valid_from);
+
+    CREATE VIEW person_interaction_roles AS
+        SELECT ip.person_id, ip.interaction_id, i.case_id, pr.role_code, pr.information_status, pr.provenance_id
+        FROM interaction_participants ip
+        JOIN interactions i ON i.interaction_id=ip.interaction_id
+        JOIN participant_roles pr ON pr.participant_id=ip.participant_id
+        WHERE ip.person_id IS NOT NULL;
+    """,
 }
 
 
@@ -252,6 +424,124 @@ class AnnotationDatabase:
             )
         return run_id
 
+    def complete_run(self, run_id: str, status: str = "completed") -> None:
+        if status not in {"completed", "completed_with_errors", "failed"}:
+            raise ValueError("Invalid annotation run status")
+        result = self.connection.execute(
+            "UPDATE annotation_runs SET status=?, completed_at=? WHERE run_id=?",
+            (status, utc_now(), run_id),
+        )
+        if result.rowcount != 1:
+            raise ValueError(f"Unknown annotation run: {run_id}")
+        self.connection.commit()
+
+    def persist_calibration_run(
+        self,
+        *,
+        model_id: str,
+        model_version: str,
+        method: str,
+        calibration_split_id: str,
+        evaluation_split_id: str,
+        calibration_records: list[dict[str, Any]],
+        evaluation_records: list[dict[str, Any]],
+        fitted_parameters: dict[str, Any],
+        calibration_metrics: dict[str, Any],
+        evaluation_metrics: dict[str, Any],
+    ) -> str:
+        if not model_id or not model_version:
+            raise ValueError("model_id and model_version are required")
+        if method not in {"temperature_scaling", "isotonic_regression"}:
+            raise ValueError("Unsupported calibration method")
+        if not calibration_split_id or not evaluation_split_id or calibration_split_id == evaluation_split_id:
+            raise ValueError("Calibration and evaluation split IDs must be non-empty and distinct")
+
+        def validate_dataset(records: list[dict[str, Any]]) -> tuple[set[str], str]:
+            if not isinstance(records, list) or not records:
+                raise ValueError("Calibration datasets must be non-empty lists")
+            sample_ids: set[str] = set()
+            canonical_records = []
+            for row in records:
+                if not isinstance(row, dict):
+                    raise ValueError("Each calibration sample must be a JSON object")
+                sample_id = row.get("sample_id")
+                confidence = row.get("confidence")
+                correct = row.get("correct")
+                abstained = row.get("abstained")
+                if not isinstance(sample_id, str) or not sample_id:
+                    raise ValueError("Each calibration sample requires a non-empty sample_id")
+                if sample_id in sample_ids:
+                    raise ValueError(f"Duplicate sample_id in calibration dataset: {sample_id}")
+                sample_ids.add(sample_id)
+                if not isinstance(correct, bool) or not isinstance(abstained, bool):
+                    raise ValueError("correct and abstained must be booleans")
+                if confidence is None:
+                    if not abstained:
+                        raise ValueError("Non-abstained samples require a confidence value")
+                elif isinstance(confidence, bool) or not isinstance(confidence, (int, float)) or not math.isfinite(confidence) or not 0.0 <= confidence <= 1.0:
+                    raise ValueError("confidence must be null or a finite number in [0,1]")
+                canonical_records.append({"sample_id": sample_id, "confidence": confidence, "correct": correct, "abstained": abstained})
+            canonical_records.sort(key=lambda row: row["sample_id"])
+            digest = hashlib_sha256(_canonical(canonical_records))
+            return sample_ids, digest
+
+        calibration_ids, calibration_hash = validate_dataset(calibration_records)
+        evaluation_ids, evaluation_hash = validate_dataset(evaluation_records)
+        overlap = calibration_ids & evaluation_ids
+        if overlap:
+            raise ValueError(f"Calibration and evaluation datasets overlap by sample_id: {sorted(overlap)[:3]}")
+
+        run_id = f"calibration-{uuid.uuid4().hex}"
+        calibration_dataset_id = f"calibration-dataset-{uuid.uuid4().hex}"
+        evaluation_dataset_id = f"calibration-dataset-{uuid.uuid4().hex}"
+        created_at = utc_now()
+        with self.connection:
+            self.connection.executemany(
+                "INSERT INTO calibration_datasets(dataset_id, model_id, model_version, split_id, role, content_sha256, sample_count, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                [
+                    (calibration_dataset_id, model_id, model_version, calibration_split_id, "calibration", calibration_hash, len(calibration_records), created_at),
+                    (evaluation_dataset_id, model_id, model_version, evaluation_split_id, "evaluation", evaluation_hash, len(evaluation_records), created_at),
+                ],
+            )
+            for dataset_id, records in ((calibration_dataset_id, calibration_records), (evaluation_dataset_id, evaluation_records)):
+                rows = [
+                    (
+                        dataset_id,
+                        hashlib_sha256(row["sample_id"]),
+                        row.get("confidence"),
+                        int(row["correct"]),
+                        int(row["abstained"]),
+                    )
+                    for row in records
+                ]
+                self.connection.executemany(
+                    "INSERT INTO calibration_samples(dataset_id, sample_id_sha256, confidence, correct, abstained) VALUES (?, ?, ?, ?, ?)",
+                    rows,
+                )
+            self.connection.execute(
+                "INSERT INTO calibration_runs(calibration_run_id, model_id, model_version, method, calibration_dataset_id, evaluation_dataset_id, fitted_parameters_json, calibration_metrics_json, evaluation_metrics_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (run_id, model_id, model_version, method, calibration_dataset_id, evaluation_dataset_id, _canonical(fitted_parameters), _canonical(calibration_metrics), _canonical(evaluation_metrics), created_at),
+            )
+        return run_id
+
+    def calibration_status(self, calibration_run_id: str) -> dict[str, Any]:
+        row = self.connection.execute(
+            "SELECT * FROM calibration_runs WHERE calibration_run_id=?",
+            (calibration_run_id,),
+        ).fetchone()
+        if row is None:
+            raise ValueError(f"Unknown calibration run: {calibration_run_id}")
+        run = dict(row)
+        datasets = self.connection.execute(
+            "SELECT * FROM calibration_datasets WHERE dataset_id IN (?, ?)",
+            (run["calibration_dataset_id"], run["evaluation_dataset_id"]),
+        ).fetchall()
+        dataset_map = {dataset["role"]: dict(dataset) for dataset in datasets}
+        for key in ("fitted_parameters_json", "calibration_metrics_json", "evaluation_metrics_json"):
+            value = run.pop(key)
+            run[key.removesuffix("_json")] = json.loads(value)
+        return {"run": run, "datasets": dataset_map}
+
     def add_task(self, task: dict[str, Any], dataset_split_reference: str | None = None) -> None:
         task_id = task["task_id"]
         source_hash = hashlib_sha256(_canonical({"texts": task["texts"], "visible_metadata": task.get("visible_metadata", {})}))
@@ -290,7 +580,8 @@ class AnnotationDatabase:
                     raise ValueError(f"Claim {claim_index} quote mismatch")
                 span_rows.append((f"span-{uuid.uuid4().hex}", annotation_id, claim.get("claim_id"), text_id, start, end, span["quote"], claim.get("claim_type", "explicit")))
 
-        with self.connection:
+        transaction = self.connection if not self.connection.in_transaction else nullcontext()
+        with transaction:
             self.connection.execute(
                 "INSERT INTO annotations(annotation_id, task_id, run_id, annotator_id, annotator_type, annotation_source, target, content_json, raw_submission_json, confidence, uncertainty_json, annotation_version, schema_version, input_text_hash, prompt_or_rule_hash, model_id, model_version, validated, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (annotation_id, task_id, run_id, annotator_id, annotator_type, source, target, _canonical(raw_submission.get("claims", [])), _canonical(raw_submission), confidence, _canonical(uncertainty), next_version, "1.0", raw_hash, prompt_or_rule_hash, model_id, model_version, 1, utc_now()),
@@ -357,6 +648,55 @@ class AnnotationDatabase:
             )
         return assignment_id
 
+    def get_assignment(self, assignment_id: str) -> dict[str, Any]:
+        row = self.connection.execute(
+            "SELECT a.*, t.visible_task_json FROM annotation_assignments a "
+            "JOIN annotation_tasks t ON t.task_id=a.task_id WHERE a.assignment_id=?",
+            (assignment_id,),
+        ).fetchone()
+        if row is None:
+            raise ValueError(f"Unknown assignment: {assignment_id}")
+        assignment = dict(row)
+        task = json.loads(assignment.pop("visible_task_json"))
+        return {"assignment": assignment, "task": task}
+
+    def submit_assignment(self, assignment_id: str, submission: dict[str, Any]) -> str:
+        if not isinstance(submission, dict):
+            raise ValueError("Human assignment submission must be a JSON object")
+        self.connection.execute("BEGIN IMMEDIATE")
+        try:
+            record = self.get_assignment(assignment_id)
+            assignment = record["assignment"]
+            if assignment["status"] != "assigned":
+                raise ValueError(f"Assignment is not open for submission: {assignment_id}")
+            if submission.get("task_id") != assignment["task_id"]:
+                raise ValueError("Submission task_id does not match assignment")
+            if submission.get("annotator_id") != assignment["annotator_id"]:
+                raise ValueError("Submission annotator_id does not match assignment")
+            if submission.get("track") != "text_grounded":
+                raise ValueError("Human assignments accept only text_grounded submissions")
+            annotation_id = self.submit_annotation(
+                assignment["task_id"],
+                assignment["annotator_id"],
+                "human",
+                "human",
+                "text_grounded",
+                submission,
+                uncertainty={"status": submission.get("case_uncertainty", "insufficient_evidence"), "calibrated": False},
+            )
+            completed = self.connection.execute(
+                "UPDATE annotation_assignments SET status='completed', completed_at=? "
+                "WHERE assignment_id=? AND status='assigned'",
+                (utc_now(), assignment_id),
+            )
+            if completed.rowcount != 1:
+                raise ValueError(f"Assignment is no longer open for submission: {assignment_id}")
+            self.connection.commit()
+            return annotation_id
+        except Exception:
+            self.connection.rollback()
+            raise
+
     def assignment_status(self, task_id: str | None = None) -> list[dict[str, Any]]:
         if task_id:
             rows = self.connection.execute("SELECT * FROM annotation_assignments WHERE task_id=? ORDER BY assigned_at", (task_id,)).fetchall()
@@ -404,6 +744,14 @@ class AnnotationDatabase:
         source_ids = list(source_annotation_ids)
         if not source_ids:
             raise ValueError("Adjudication task requires source annotations")
+        if len(source_ids) != len(set(source_ids)):
+            raise ValueError("Adjudication source annotations must be unique")
+        for source_id in source_ids:
+            row = self.connection.execute("SELECT task_id FROM annotations WHERE annotation_id=?", (source_id,)).fetchone()
+            if row is None:
+                raise ValueError(f"Unknown source annotation: {source_id}")
+            if row["task_id"] != task_id:
+                raise ValueError("Source annotation belongs to another task")
         adjudication_task_id = f"adjudication-task-{uuid.uuid4().hex}"
         with self.connection:
             self.connection.execute(
@@ -418,6 +766,87 @@ class AnnotationDatabase:
         else:
             rows = self.connection.execute("SELECT * FROM adjudication_tasks ORDER BY created_at").fetchall()
         return [dict(row) for row in rows]
+
+    def assign_adjudicator(self, adjudication_task_id: str, adjudicator_id: str) -> None:
+        if not adjudicator_id:
+            raise ValueError("adjudicator_id is required")
+        result = self.connection.execute(
+            "UPDATE adjudication_tasks SET adjudicator_id=? "
+            "WHERE adjudication_task_id=? AND status='pending' AND (adjudicator_id IS NULL OR adjudicator_id=?)",
+            (adjudicator_id, adjudication_task_id, adjudicator_id),
+        )
+        if result.rowcount != 1:
+            raise ValueError("Adjudication task is missing, completed, or assigned to another adjudicator")
+        self.connection.commit()
+
+    def get_adjudication_task(self, adjudication_task_id: str) -> dict[str, Any]:
+        row = self.connection.execute(
+            "SELECT a.*, t.visible_task_json FROM adjudication_tasks a "
+            "JOIN annotation_tasks t ON t.task_id=a.task_id WHERE a.adjudication_task_id=?",
+            (adjudication_task_id,),
+        ).fetchone()
+        if row is None:
+            raise ValueError(f"Unknown adjudication task: {adjudication_task_id}")
+        adjudication = dict(row)
+        task = json.loads(adjudication.pop("visible_task_json"))
+        source_ids = json.loads(adjudication["source_annotation_ids_json"])
+        source_annotations = []
+        for index, source_id in enumerate(source_ids, start=1):
+            annotation = self.connection.execute(
+                "SELECT content_json FROM annotations WHERE annotation_id=? AND task_id=?",
+                (source_id, adjudication["task_id"]),
+            ).fetchone()
+            if annotation is None:
+                raise ValueError(f"Adjudication source annotation is missing or belongs to another task: {source_id}")
+            source_annotations.append({"source_index": index, "claims": json.loads(annotation["content_json"])})
+        return {"adjudication_task": adjudication, "task": task, "source_annotations": source_annotations}
+
+    def submit_adjudication_task(self, adjudication_task_id: str, record: dict[str, Any]) -> str:
+        if not isinstance(record, dict):
+            raise ValueError("Adjudication record must be a JSON object")
+        self.connection.execute("BEGIN IMMEDIATE")
+        try:
+            context = self.get_adjudication_task(adjudication_task_id)
+            adjudication = context["adjudication_task"]
+            if adjudication["status"] != "pending":
+                raise ValueError(f"Adjudication task is not pending: {adjudication_task_id}")
+            required = {"adjudication_id", "task_id", "source_annotation_ids", "adjudicator_id", "decision", "adjudicated_annotation", "rationale", "consensus", "created_at"}
+            if not required.issubset(record):
+                raise ValueError("Adjudication record is missing required fields")
+            if record["task_id"] != adjudication["task_id"]:
+                raise ValueError("Adjudication task_id does not match persisted task")
+            source_ids = json.loads(adjudication["source_annotation_ids_json"])
+            if record["source_annotation_ids"] != source_ids:
+                raise ValueError("Adjudication source_annotation_ids do not match persisted task")
+            adjudicator_id = record["adjudicator_id"]
+            if adjudication["adjudicator_id"] and adjudicator_id != adjudication["adjudicator_id"]:
+                raise ValueError("Adjudicator does not match persisted assignment")
+
+            root = Path(__file__).resolve().parents[2]
+            adjudication_schema = json.loads((root / "schemas" / "adjudication.schema.json").read_text(encoding="utf-8"))
+            Draft202012Validator(adjudication_schema).validate(record)
+            annotation = record["adjudicated_annotation"]
+            if annotation is not None:
+                submission_schema = json.loads((root / "schemas" / "human_annotation_submission.schema.json").read_text(encoding="utf-8"))
+                Draft202012Validator(submission_schema).validate(annotation)
+                if annotation["task_id"] != record["task_id"] or annotation["annotator_id"] != adjudicator_id:
+                    raise ValueError("Adjudicated annotation task/annotator does not match adjudication record")
+            review_id = self.add_adjudication(
+                adjudication["task_id"], source_ids, adjudicator_id, record["decision"],
+                annotation, record["rationale"], record["consensus"],
+            )
+            completed = self.connection.execute(
+                "UPDATE adjudication_tasks SET status='completed', adjudicator_id=?, completed_at=? "
+                "WHERE adjudication_task_id=? AND status='pending'",
+                (adjudicator_id, utc_now(), adjudication_task_id),
+            )
+            if completed.rowcount != 1:
+                raise ValueError(f"Adjudication task is no longer pending: {adjudication_task_id}")
+            self.connection.commit()
+            return review_id
+        except Exception:
+            self.connection.rollback()
+            raise
 
     def complete_adjudication_task(self, adjudication_task_id: str, adjudicator_id: str) -> None:
         result = self.connection.execute(
@@ -442,7 +871,8 @@ class AnnotationDatabase:
             raise ValueError("Invalid adjudication decision")
         review_id = f"review-{uuid.uuid4().hex}"
         corrected_id = None
-        with self.connection:
+        transaction = self.connection if not self.connection.in_transaction else nullcontext()
+        with transaction:
             if adjudicated_annotation is not None:
                 corrected_id = self.submit_annotation(
                     task_id,

@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://psychbench.local/schemas/calibration_records.schema.json",
+  "title": "Held-out correctness calibration records",
+  "type": "array",
+  "minItems": 1,
+  "items": {
+    "type": "object",
+    "required": ["sample_id", "confidence", "correct", "abstained"],
+    "properties": {
+      "sample_id": {"type": "string", "minLength": 1},
+      "confidence": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+      "correct": {"type": "boolean"},
+      "abstained": {"type": "boolean"}
+    },
+    "additionalProperties": false
+  }
+}

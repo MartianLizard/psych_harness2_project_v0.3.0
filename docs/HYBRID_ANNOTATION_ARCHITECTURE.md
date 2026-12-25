@@ -52,6 +52,87 @@ Every hybrid annotation record contains:
 
 Snorkel is not a dependency. The default remains individual provenance-preserving records. Probabilistic weak supervision is only warranted after at least three independent labeling-function types and at least 20 sufficiently covered tasks; the current implementation reports but does not aggregate this viability.
 
+## Human assignment and adjudication CLI
+
+Assignments persist in the annotation database. Export is restricted to pending assignments for the requested annotator; submissions are checked against the dedicated human annotation schema and task text before persistence, then mark the assignment complete.
+
+```bash
+psychbench annotate assign runs/demo-001 --database annotations.sqlite --annotators human-a human-b
+psychbench annotate export runs/demo-001 --database annotations.sqlite --annotator-id human-a --out exports/human-a.json
+psychbench annotate submit-assignment <assignment_id> submissions/human-a.json --database annotations.sqlite
+```
+
+For disagreements, create and export a candidate-visible adjudication task. Source claims are presented by index without annotator identity. Submit the edited `record_template` from the export; adjudicated claims, rationale and completion state are persisted separately from the source annotations.
+
+```bash
+psychbench annotate adjudicate <task_id> --source-annotations <annotation_id_1> <annotation_id_2> --adjudicator expert-a --database annotations.sqlite
+psychbench annotate adjudication-export <adjudication_task_id> --database annotations.sqlite --out exports/adjudication.json
+psychbench annotate adjudication-submit <adjudication_task_id> exports/adjudication-record.json --database annotations.sqlite
+```
+
+## Run a primary local annotation batch
+
+Start a llama.cpp server yourself on loopback. The project never downloads a model or starts a server automatically. The batch command reads only `candidate/tasks/*.json`, writes append-only machine annotations and provenance to the supplied SQLite database, and records per-task failures/retries. A batch with failures writes its report and exits nonzero.
+
+```bash
+psychbench annotate machine-run runs/demo-001 \
+  --database annotations.sqlite \
+  --endpoint http://127.0.0.1:8080 \
+  --model-id your-local-model-id \
+  --model-version local-v1 \
+  --retries 1 \
+  --out reports/primary-batch.json
+
+psychbench annotate machine-batch-status <batch_run_id> --database annotations.sqlite
+```
+
+Model-reported confidence is retained as uncalibrated. The annotation run and batch run IDs are included in the report; machine annotation records reference the annotation run ID.
+
+A separate verifier batch uses the latest persisted machine primary annotation for each task, never a human/adjudicated record. Its `model_id` must differ from the primary model’s ID.
+
+```bash
+psychbench verify run runs/demo-001 \
+  --database annotations.sqlite \
+  --endpoint http://127.0.0.1:8080 \
+  --model-id independent-verifier-id \
+  --model-version local-v1 \
+  --retries 1 \
+  --out reports/verifier-batch.json
+
+psychbench verify status <batch_run_id> --database annotations.sqlite
+psychbench verify export <batch_run_id> --database annotations.sqlite --out reports/verifier-results.json
+```
+
+## Held-out confidence calibration
+
+`calibration-fit` takes separate calibration and evaluation record files. Each record requires a stable `sample_id`, boolean `correct` and `abstained`, and a confidence probability (a null confidence is permitted only for abstained samples). It rejects duplicate IDs and calibration/evaluation overlap, fits only on calibration data, and persists both datasets, hashed sample IDs, fit parameters, split IDs and calibrated/uncalibrated held-out metrics in the annotation SQLite database. Choose `sample_id` at the independent resampling unit (for example, person or task) so correlated claims do not cross splits.
+
+```bash
+psychbench calibration-fit calibration.json evaluation.json \
+  --database annotations.sqlite \
+  --model-id local-model-id --model-version local-v1 \
+  --method isotonic_regression \
+  --calibration-split-id calibration-v1 \
+  --evaluation-split-id evaluation-v1 \
+  --out reports/calibration-v1.json
+
+psychbench calibration-status <calibration_run_id> --database annotations.sqlite
+```
+
+## Optional local embedding retrieval
+
+`claim-evaluate` defaults to deterministic fixture embeddings. To use actual embeddings, supply an already-running loopback OpenAI-compatible `/v1/embeddings` endpoint, the exact local model ID/revision, and optionally a local SQLite cache. The adapter blocks redirects and proxies, validates response dimensions, and never downloads a model. Cosine retrieval remains a candidate-generation signal, not semantic verification or a validated semantic score.
+
+```bash
+psychbench claim-evaluate predictions.json --reference human.json \
+  --threshold 0.78 \
+  --embedding-endpoint http://127.0.0.1:8080 \
+  --embedding-model-id your-local-embedding-model \
+  --embedding-model-revision exact-checkpoint-revision \
+  --embedding-cache cache/embeddings.sqlite \
+  --out reports/claim-matching.json
+```
+
 ## Real local llama.cpp test
 
 Start a llama.cpp server yourself on loopback. The project never downloads a model or starts a server automatically.
@@ -69,8 +150,8 @@ PYTHONPATH=src .venv/bin/python -m psychbench.cli local-model-test \
 ## Not yet implemented
 
 - A real local llama.cpp server must be started externally; the repository does not download or start it.
-- Persistent annotation SQLite/history storage with migrations.
-- Operational assignment and adjudication CLI expansion against the persisted database.
+- A human annotation UI, study-grade training/calibration, and a manually reviewed human pilot.
+- Robust scheduling, QA and recovery around the JSON assignment/submission/adjudication CLI primitives.
 - Complete pipeline precision/recall, calibration and abstention studies.
 - A manually checked human pilot.
 - A hosted or paid model integration.

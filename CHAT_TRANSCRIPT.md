@@ -59,3 +59,46 @@ Complete PsychBench’s locally executable annotation, verification, human-revie
 > I’ll inspect the directory for existing Git metadata, remotes, ignore rules, and likely secrets before staging anything. I can initialize and commit locally, but I’ll need the GitHub repository URL if none is already configured; I’ll also preserve the conversation text available in this session as a transcript file.
 >
 > There’s no existing remote, GitHub CLI, or configured Git author identity. The project’s `.gitignore` excludes virtualenvs, caches, generated runs, and private oracle output; I found no database/model artifacts to stage. I’ll initialize the repository and add a transcript of the conversation context available here. Before I can create the commit and push it, I’ll need the author name/email and the target GitHub URL.
+
+### User
+> New private repository; use my identity.
+
+### User
+> i meant that you create a link for me to visit with verification code
+
+### Assistant
+> I initiated GitHub’s device authorization with the `repo` scope. Visit `https://github.com/login/device`, enter the one-time code provided in the chat, and approve the request. The code itself is omitted from this file and was not persisted in the repository.
+
+### User
+> done
+
+### Assistant
+> Device authorization succeeded for the GitHub account `MartianLizard`. The private repository `MartianLizard/psych_harness2_project_v0.3.0` was created, and the initial commit was pushed to branch `main`. Temporary access credentials were removed after the push.
+
+## Implementation continuation
+
+### User
+> ok now continue with implementation
+
+### Assistant
+> I added a primary local annotation batch CLI, persisted machine annotations with annotation-run provenance, added machine batch status inspection, restricted verification to machine-primary annotations, and recorded primary annotation/model references in verifier-batch provenance. I updated docs/status and added offline tests; no model server was started and no model was downloaded.
+>
+> Verification: 104 tests passed, 1 optional real-server test skipped; repository schema/config verification, Python compilation, shell syntax and Git whitespace checks passed.
+
+### User
+> ok continue until you need to make a decision
+
+### Assistant
+> I corrected the documented shell continuations and stale implementation notes. I added annotator-scoped assignment export, a validated human-submission schema, atomic submission/completion with rejection recording, candidate-visible anonymized adjudication export, and adjudication submission/completion. These operations use only candidate-visible tasks and persisted annotation claims.
+>
+> Verification: 107 tests passed, 1 optional real-server test skipped; 19 JSON Schemas validate. No model server was used.
+
+### Assistant
+> I added persisted held-out calibration workflows with schema-validated input records, required distinct split IDs and sample-ID overlap rejection. Calibration datasets, hashed item IDs, fit parameters and evaluation metrics are persisted in SQLite migration 4; `calibration-fit` and `calibration-status` expose the workflow. I also fixed null-confidence label alignment in `calibration-report` and pooled tied probability values in isotonic regression.
+>
+> Verification: 114 tests passed, 1 optional real-server test skipped; 20 JSON Schemas validate. No model calls or downloads were used.
+
+### Assistant
+> I added an optional loopback-only OpenAI-compatible embedding adapter with an opt-in local SQLite cache. The adapter requires an explicit model ID and exact revision, disables proxy use and redirects, validates returned vectors, and never downloads a model. `claim-evaluate` can select the fixture adapter or a configured local endpoint; semantic verification and research validation remain incomplete.
+>
+> Verification: 118 tests passed, 1 optional real-server test skipped; 20 JSON Schemas validate. No external model calls or downloads were used.

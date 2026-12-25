@@ -31,12 +31,24 @@ Local Python tooling was missing at the start of this continuation; the environm
 - Added ontology/crosswalk validation, person-held-out manifest generation, candidate leakage audit, annotation-offset validation and prediction freeze primitives.
 - Added offline CLI commands for ontology validation, split creation, leakage audit, prediction freeze and generation specification.
 
+### Local annotation continuation
+
+- Added `psychbench annotate machine-run` for primary local llama.cpp batches over `candidate/tasks/*.json`, with retry/error reporting and persisted machine annotations linked to annotation-run and model-batch provenance.
+- Added machine-batch status inspection and an end-to-end offline CLI test using a fake adapter; no model server or model was started/downloaded.
+- Verifier batches now select only persisted machine primary annotations (not newer human/adjudicated rows), reject a matching primary/verifier model ID, and persist per-task source model/annotation references.
+- Assignment export now scopes pending candidate tasks to one annotator; schema-validated submissions persist and complete the assignment, with invalid payloads retained as rejection records.
+- Added blind, candidate-only adjudication export and schema-validated adjudication submission; source annotations are presented without annotator identity, and the decision/review/task completion persist together.
+- Documented the primary, verifier, human assignment and adjudication commands. Confidence remains explicitly uncalibrated until a held-out calibration run.
+- Added `calibration-fit` and `calibration-status`, SQLite migration 4 for append-only calibration datasets/runs, hashed sample-ID storage, distinct split IDs and overlap checks, with separate uncalibrated and calibrated held-out reports.
+- Fixed calibration CLI label/confidence pairing when some records have null confidence and pooled tied probability values in isotonic regression.
+- Added optional loopback-only OpenAI-compatible embedding inference with an opt-in SQLite cache; model identity/revision are supplied by the user and no model downloads occur. Retrieval remains unvalidated and is not treated as semantic verification.
+
 ### Verification performed
 
 | Check | Result |
 |---|---|
-| `.venv/bin/python -m pytest -q` | **101 passed** (plus one optional real-server test skipped unless explicitly configured) |
-| `python scripts/verify_repo.py` | **Passed** — 14 JSON Schemas, 9 YAML files, local-only config checks and required files |
+| `.venv/bin/python -m pytest -q` | **118 passed, 1 skipped** (optional real-server test skipped; no server configured) |
+| `python scripts/verify_repo.py` | **Passed** — 20 JSON Schemas, 9 YAML files, local-only config checks and required files |
 | `python -m compileall -q src tests scripts` | **Passed** |
 | `bash -n scripts/run_candidate_isolated.sh scripts/run_local_demo.sh` | **Passed** |
 | Editable package install, no build isolation/no dependencies | **Passed**; package version 0.3.0 |
@@ -50,9 +62,9 @@ Local Python tooling was missing at the start of this continuation; the environm
 - Podman was not installed in the execution environment. The wrapper was syntax-checked, but no actual container was started and no adversarial filesystem/network attack test was run.
 - The smoke generator is not research-valid. Several sampled profile dimensions still do not influence text in a controlled way; there are no validated multiple generator families, stratified quotas or matched counterfactual families.
 - Metadata transformations are executable and auditable, but perturbation distributions and ecological plausibility have not been independently reviewed or preregistered.
-- There is no grouped split generator, deduplication engine or complete leakage audit.
-- There is no annotation UI/workflow, annotator assignment scheduler, adjudication system or reliability analysis.
-- There is no production Score A/B/C evaluator. `scoring.py` still contains helper functions and lexical warning tripwires only.
+- Grouped split and duplicate-detection primitives exist, but external lineage coverage, oversized-component handling and independent split audits remain incomplete.
+- There is no annotation UI, human pilot or robust assignment scheduler; JSON annotation, persisted assignment/adjudication records and reliability metrics exist but have not been validated on a human study.
+- There is no research-grade production Score A/B/C evaluator. Offline fixture scoring/evaluation helpers exist, but semantic adjudication, held-out calibration integration, confidence intervals and trusted-process separation remain incomplete.
 - Dataset adapters/rights verification are not implemented.
 - No Harness² upstream commit is pinned and no working adapter exists.
 - No model/API calls, cloud provisioning, dataset downloads, fine-tuning or public endpoint were used.

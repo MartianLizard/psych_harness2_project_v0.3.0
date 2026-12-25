@@ -3,7 +3,7 @@ import sqlite3
 
 import pytest
 
-from psychbench.annotation_database import AnnotationDatabase
+from psychbench.annotation_database import AnnotationDatabase, MIGRATIONS
 
 
 def _task(task_id="task_" + "a" * 32):
@@ -38,8 +38,28 @@ def test_database_initializes_migrates_and_enforces_foreign_keys(tmp_path):
         assert fk_errors == []
 
     with sqlite3.connect(db_path) as connection:
-        assert connection.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0] == 3
+        assert connection.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0] == 5
         assert connection.execute("SELECT COUNT(*) FROM annotations").fetchone()[0] == 1
+
+
+def test_schema_v3_database_migrates_forward_without_losing_batch_rows(tmp_path):
+    db_path = tmp_path / "legacy-v3.sqlite"
+    connection = sqlite3.connect(db_path)
+    for version in range(1, 4):
+        connection.executescript(MIGRATIONS[version])
+        connection.execute("INSERT INTO schema_migrations(version, applied_at) VALUES (?, 'legacy')", (version,))
+        connection.commit()
+    connection.execute(
+        "INSERT INTO model_batch_runs(batch_run_id, run_type, primary_model_json, verifier_model_json, prompt_version, configuration_hash, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        ("batch-existing", "primary", "{}", None, "p1", "hash", "completed", "legacy"),
+    )
+    connection.commit()
+    connection.close()
+
+    with AnnotationDatabase(db_path) as db:
+        assert db.connection.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0] == 5
+        assert db.connection.execute("SELECT COUNT(*) FROM model_batch_runs WHERE batch_run_id='batch-existing'").fetchone()[0] == 1
+        assert db.connection.execute("SELECT COUNT(*) FROM calibration_runs").fetchone()[0] == 0
 
 
 def test_corrections_are_versions_not_overwrites(tmp_path):

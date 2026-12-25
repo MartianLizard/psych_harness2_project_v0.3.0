@@ -70,15 +70,21 @@ def build_parser() -> argparse.ArgumentParser:
     assign_parser.add_argument("--database", required=True)
     assign_parser.add_argument("--annotators", nargs="+", required=True)
 
-    export_parser = annotate_sub.add_parser("export", help="Export candidate-visible assignment JSON")
+    export_parser = annotate_sub.add_parser("export", help="Export only one annotator's pending candidate-visible assignments")
     export_parser.add_argument("run_path")
     export_parser.add_argument("--database", required=True)
+    export_parser.add_argument("--annotator-id", required=True)
     export_parser.add_argument("--task-id")
     export_parser.add_argument("--out", required=True)
 
     submit_parser = annotate_sub.add_parser("submit", help="Validate and persist a JSON annotation submission")
     submit_parser.add_argument("submission")
     submit_parser.add_argument("--database", required=True)
+
+    submit_assignment_parser = annotate_sub.add_parser("submit-assignment", help="Validate, persist and complete one assigned human task")
+    submit_assignment_parser.add_argument("assignment_id")
+    submit_assignment_parser.add_argument("submission")
+    submit_assignment_parser.add_argument("--database", required=True)
 
     validate_parser = annotate_sub.add_parser("validate", help="Validate a JSON annotation submission against a task")
     validate_parser.add_argument("submission")
@@ -111,6 +117,31 @@ def build_parser() -> argparse.ArgumentParser:
     adjudication_status_parser.add_argument("--database", required=True)
     adjudication_status_parser.add_argument("--task-id")
 
+    adjudication_export_parser = annotate_sub.add_parser("adjudication-export", help="Export a candidate-visible adjudication task")
+    adjudication_export_parser.add_argument("adjudication_task_id")
+    adjudication_export_parser.add_argument("--database", required=True)
+    adjudication_export_parser.add_argument("--adjudicator-id")
+    adjudication_export_parser.add_argument("--out", required=True)
+
+    adjudication_submit_parser = annotate_sub.add_parser("adjudication-submit", help="Validate and persist an adjudication decision")
+    adjudication_submit_parser.add_argument("adjudication_task_id")
+    adjudication_submit_parser.add_argument("record")
+    adjudication_submit_parser.add_argument("--database", required=True)
+
+    machine_run_parser = annotate_sub.add_parser("machine-run", help="Run a local primary-annotation batch over candidate tasks")
+    machine_run_parser.add_argument("run_path")
+    machine_run_parser.add_argument("--database", required=True)
+    machine_run_parser.add_argument("--endpoint", default="http://127.0.0.1:8080")
+    machine_run_parser.add_argument("--model-id", required=True)
+    machine_run_parser.add_argument("--model-version", default="local")
+    machine_run_parser.add_argument("--timeout", type=float, default=60.0)
+    machine_run_parser.add_argument("--retries", type=int, default=1)
+    machine_run_parser.add_argument("--out", required=True)
+
+    machine_status_parser = annotate_sub.add_parser("machine-batch-status", help="Inspect a persisted local model batch")
+    machine_status_parser.add_argument("batch_run_id")
+    machine_status_parser.add_argument("--database", required=True)
+
     reliability_parser = sub.add_parser("reliability-report", help="Generate inter-annotator reliability metrics")
     reliability_parser.add_argument("ratings")
     reliability_parser.add_argument("--out", required=True)
@@ -118,6 +149,21 @@ def build_parser() -> argparse.ArgumentParser:
     calibration_parser = sub.add_parser("calibration-report", help="Generate held-out calibration and abstention metrics")
     calibration_parser.add_argument("records")
     calibration_parser.add_argument("--out", required=True)
+
+    calibration_fit_parser = sub.add_parser("calibration-fit", help="Fit and persist a held-out confidence calibration run")
+    calibration_fit_parser.add_argument("calibration_records")
+    calibration_fit_parser.add_argument("evaluation_records")
+    calibration_fit_parser.add_argument("--database", required=True)
+    calibration_fit_parser.add_argument("--model-id", required=True)
+    calibration_fit_parser.add_argument("--model-version", required=True)
+    calibration_fit_parser.add_argument("--method", choices=["temperature_scaling", "isotonic_regression"], required=True)
+    calibration_fit_parser.add_argument("--calibration-split-id", required=True)
+    calibration_fit_parser.add_argument("--evaluation-split-id", required=True)
+    calibration_fit_parser.add_argument("--out", required=True)
+
+    calibration_status_parser = sub.add_parser("calibration-status", help="Inspect a persisted calibration run and split provenance")
+    calibration_status_parser.add_argument("calibration_run_id")
+    calibration_status_parser.add_argument("--database", required=True)
 
     pipeline_parser = sub.add_parser("pipeline-evaluate", help="Evaluate machine claims against human/adjudicated references")
     pipeline_parser.add_argument("predicted")
@@ -156,6 +202,10 @@ def build_parser() -> argparse.ArgumentParser:
     claim_parser.add_argument("predicted")
     claim_parser.add_argument("--reference", required=True)
     claim_parser.add_argument("--threshold", type=float, default=0.75)
+    claim_parser.add_argument("--embedding-endpoint", help="Optional loopback OpenAI-compatible embedding endpoint")
+    claim_parser.add_argument("--embedding-model-id")
+    claim_parser.add_argument("--embedding-model-revision")
+    claim_parser.add_argument("--embedding-cache", help="Optional local SQLite embedding cache path")
     claim_parser.add_argument("--out", required=True)
 
     return parser
@@ -283,18 +333,46 @@ def main() -> None:
                         })
             print(json.dumps({"assignment_count": len(assignments), "assignments": assignments}, indent=2))
         elif args.annotate_cmd == "export":
-            run = Path(args.run_path)
-            tasks_dir = run / "candidate" / "tasks"
-            tasks = [json.loads(path.read_text(encoding="utf-8")) for path in sorted(tasks_dir.glob("*.json"))]
+            tasks_dir = Path(args.run_path) / "candidate" / "tasks"
+            if not tasks_dir.is_dir():
+                raise ValueError("Assignment export requires candidate/tasks")
+            run_task_ids = {
+                json.loads(path.read_text(encoding="utf-8"))["task_id"]
+                for path in tasks_dir.glob("*.json")
+            }
             if args.task_id:
-                tasks = [task for task in tasks if task["task_id"] == args.task_id]
-            if not tasks:
-                raise ValueError("No matching candidate-visible task")
-            export = {"schema_version": "1.0", "tasks": tasks}
+                run_task_ids &= {args.task_id}
+            assignments = []
+            with AnnotationDatabase(args.database) as db:
+                pending = [
+                    assignment for assignment in db.assignment_status()
+                    if assignment["annotator_id"] == args.annotator_id
+                    and assignment["status"] == "assigned"
+                    and assignment["task_id"] in run_task_ids
+                ]
+                for assignment in pending:
+                    record = db.get_assignment(assignment["assignment_id"])
+                    task = record["task"]
+                    assignments.append({
+                        "assignment_id": assignment["assignment_id"],
+                        "annotator_id": assignment["annotator_id"],
+                        "task_id": assignment["task_id"],
+                        "schema_version": "1.0",
+                        "submission_schema": "human_annotation_submission.schema.json",
+                        "allowed_categories": [
+                            "expressed_affect", "concern_themes", "appraisal_styles", "interpersonal_stances",
+                            "confidence_in_claim", "social_content", "temporal_scope"
+                        ],
+                        "abstention_allowed": True,
+                        "candidate_visible_task": task,
+                    })
+            if not assignments:
+                raise ValueError("No pending assignments match this annotator and run")
+            export = {"schema_version": "1.0", "assignments": assignments}
             output = Path(args.out)
             output.parent.mkdir(parents=True, exist_ok=True)
             output.write_text(json.dumps(export, indent=2) + "\n", encoding="utf-8")
-            print(json.dumps({"exported_task_count": len(tasks), "out": str(output)}, indent=2))
+            print(json.dumps({"exported_assignment_count": len(assignments), "out": str(output)}, indent=2))
         elif args.annotate_cmd == "submit":
             submission = json.loads(Path(args.submission).read_text(encoding="utf-8"))
             required = {"task_id", "annotator_id", "annotator_type", "annotation_source", "target", "raw_submission"}
@@ -309,6 +387,33 @@ def main() -> None:
                     prompt_or_rule_hash=submission.get("prompt_or_rule_hash"),
                 )
             print(json.dumps({"status": "submitted", "annotation_id": annotation_id}, indent=2))
+        elif args.annotate_cmd == "submit-assignment":
+            from jsonschema import Draft202012Validator, ValidationError
+            submission = json.loads(Path(args.submission).read_text(encoding="utf-8"))
+            schema_path = Path(__file__).resolve().parents[2] / "schemas" / "human_annotation_submission.schema.json"
+            schema = json.loads(schema_path.read_text(encoding="utf-8"))
+            with AnnotationDatabase(args.database) as db:
+                record = db.get_assignment(args.assignment_id)
+                assignment = record["assignment"]
+                if assignment["status"] != "assigned":
+                    raise ValueError(f"Assignment is not open for submission: {args.assignment_id}")
+                try:
+                    Draft202012Validator(schema).validate(submission)
+                except ValidationError as exc:
+                    db.reject_submission(
+                        assignment["task_id"], assignment["annotator_id"], submission,
+                        f"schema_validation_failed: {exc.message}",
+                    )
+                    raise ValueError(f"Invalid human annotation submission: {exc.message}") from exc
+                try:
+                    annotation_id = db.submit_assignment(args.assignment_id, submission)
+                except ValueError as exc:
+                    db.reject_submission(
+                        assignment["task_id"], assignment["annotator_id"], submission,
+                        f"assignment_validation_failed: {exc}",
+                    )
+                    raise
+            print(json.dumps({"status": "submitted", "assignment_id": args.assignment_id, "annotation_id": annotation_id}, indent=2))
         elif args.annotate_cmd == "validate":
             submission = json.loads(Path(args.submission).read_text(encoding="utf-8"))
             if args.task:
@@ -342,6 +447,74 @@ def main() -> None:
             with AnnotationDatabase(args.database) as db:
                 report = db.adjudication_status(args.task_id)
             print(json.dumps({"adjudication_tasks": report}, indent=2))
+        elif args.annotate_cmd == "adjudication-export":
+            import uuid
+            from .annotation_database import utc_now
+            with AnnotationDatabase(args.database) as db:
+                context = db.get_adjudication_task(args.adjudication_task_id)
+                adjudication = context["adjudication_task"]
+                if adjudication["status"] != "pending":
+                    raise ValueError("Adjudication task is not pending")
+                adjudicator_id = args.adjudicator_id or adjudication["adjudicator_id"]
+                if not adjudicator_id:
+                    raise ValueError("Supply --adjudicator-id or assign an adjudicator when creating the task")
+                db.assign_adjudicator(args.adjudication_task_id, adjudicator_id)
+                source_annotation_ids = json.loads(adjudication["source_annotation_ids_json"])
+                record_template = {
+                    "adjudication_id": f"adjudication-{uuid.uuid4().hex}",
+                    "task_id": adjudication["task_id"],
+                    "source_annotation_ids": source_annotation_ids,
+                    "adjudicator_id": adjudicator_id,
+                    "decision": "no_consensus",
+                    "adjudicated_annotation": None,
+                    "rationale": "Replace with an evidence-grounded rationale.",
+                    "consensus": False,
+                    "created_at": utc_now(),
+                }
+            export = {
+                "schema_version": "1.0",
+                "adjudication_task_id": args.adjudication_task_id,
+                "candidate_visible_task": context["task"],
+                "source_annotations": context["source_annotations"],
+                "record_template": record_template,
+                "submission_schema": "adjudication.schema.json",
+            }
+            output = Path(args.out)
+            output.parent.mkdir(parents=True, exist_ok=True)
+            output.write_text(json.dumps(export, indent=2) + "\n", encoding="utf-8")
+            print(json.dumps({"adjudication_task_id": args.adjudication_task_id, "out": str(output)}, indent=2))
+        elif args.annotate_cmd == "adjudication-submit":
+            record = json.loads(Path(args.record).read_text(encoding="utf-8"))
+            with AnnotationDatabase(args.database) as db:
+                review_id = db.submit_adjudication_task(args.adjudication_task_id, record)
+            print(json.dumps({"status": "completed", "adjudication_task_id": args.adjudication_task_id, "review_id": review_id}, indent=2))
+        elif args.annotate_cmd == "machine-run":
+            from .annotation_runs import run_local_batch
+            from .local_model import LocalModelConfig
+            tasks_dir = Path(args.run_path) / "candidate" / "tasks"
+            if not tasks_dir.is_dir():
+                raise ValueError("Primary model annotation requires candidate/tasks")
+            tasks = [json.loads(path.read_text(encoding="utf-8")) for path in sorted(tasks_dir.glob("*.json"))]
+            if not tasks:
+                raise ValueError("No candidate-visible tasks found")
+            config = LocalModelConfig(
+                provider="llamacpp",
+                model_id=args.model_id,
+                model_version=args.model_version,
+                endpoint=args.endpoint,
+                timeout_seconds=args.timeout,
+            )
+            report = run_local_batch(args.database, tasks, stage="primary", primary_config=config, retries=args.retries)
+            output = Path(args.out)
+            output.parent.mkdir(parents=True, exist_ok=True)
+            output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+            print(json.dumps(report, indent=2))
+            if report["failed"]:
+                raise SystemExit(1)
+        elif args.annotate_cmd == "machine-batch-status":
+            with AnnotationDatabase(args.database) as db:
+                report = db.batch_status(args.batch_run_id)
+            print(json.dumps(report, indent=2))
         elif args.annotate_cmd == "export-results":
             with AnnotationDatabase(args.database) as db:
                 records = db.export_annotations(args.task_id)
@@ -366,17 +539,59 @@ def main() -> None:
     elif args.cmd == "calibration-report":
         from .calibration import brier_score, reliability_bins, risk_coverage
         payload = json.loads(Path(args.records).read_text(encoding="utf-8"))
-        labels = [1 if row["correct"] else 0 for row in payload]
-        probabilities = [row["confidence"] for row in payload if row["confidence"] is not None]
+        calibration_rows = [row for row in payload if row["confidence"] is not None]
+        labels = [1 if row["correct"] is True else 0 for row in calibration_rows]
+        probabilities = [row["confidence"] for row in calibration_rows]
         report = {
-            "brier_score": brier_score(labels[:len(probabilities)], probabilities) if probabilities else None,
-            "reliability": reliability_bins(labels[:len(probabilities)], probabilities) if probabilities else {"expected_calibration_error": None, "bins": []},
+            "brier_score": brier_score(labels, probabilities) if probabilities else None,
+            "reliability": reliability_bins(labels, probabilities) if probabilities else {"expected_calibration_error": None, "bins": []},
             "abstention": risk_coverage(payload),
             "calibration_note": "Use held-out calibration data only; model confidence remains uncalibrated unless this report uses a separately evaluated calibration method.",
         }
         output = Path(args.out)
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+        print(json.dumps(report, indent=2))
+    elif args.cmd == "calibration-fit":
+        from jsonschema import Draft202012Validator
+        from .calibration_workflow import fit_and_evaluate_calibration
+        calibration_records = json.loads(Path(args.calibration_records).read_text(encoding="utf-8"))
+        evaluation_records = json.loads(Path(args.evaluation_records).read_text(encoding="utf-8"))
+        schema_path = Path(__file__).resolve().parents[2] / "schemas" / "calibration_records.schema.json"
+        schema = json.loads(schema_path.read_text(encoding="utf-8"))
+        validator = Draft202012Validator(schema)
+        validator.validate(calibration_records)
+        validator.validate(evaluation_records)
+        report = fit_and_evaluate_calibration(
+            calibration_records,
+            evaluation_records,
+            method=args.method,
+            calibration_split_id=args.calibration_split_id,
+            evaluation_split_id=args.evaluation_split_id,
+        )
+        with AnnotationDatabase(args.database) as db:
+            report["calibration_run_id"] = db.persist_calibration_run(
+                model_id=args.model_id,
+                model_version=args.model_version,
+                method=args.method,
+                calibration_split_id=args.calibration_split_id,
+                evaluation_split_id=args.evaluation_split_id,
+                calibration_records=calibration_records,
+                evaluation_records=evaluation_records,
+                fitted_parameters=report["fitted_parameters"],
+                calibration_metrics=report["calibration_metrics_in_sample"],
+                evaluation_metrics={
+                    "uncalibrated": report["evaluation_metrics_uncalibrated"],
+                    "calibrated": report["evaluation_metrics_calibrated"],
+                },
+            )
+        output = Path(args.out)
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+        print(json.dumps(report, indent=2))
+    elif args.cmd == "calibration-status":
+        with AnnotationDatabase(args.database) as db:
+            report = db.calibration_status(args.calibration_run_id)
         print(json.dumps(report, indent=2))
     elif args.cmd == "pipeline-evaluate":
         from .pipeline_evaluation import full_pipeline_report
@@ -444,9 +659,8 @@ def main() -> None:
         from .local_model import LocalModelConfig
         if args.verify_cmd == "run":
             tasks = [json.loads(path.read_text(encoding="utf-8")) for path in sorted((Path(args.run_path) / "candidate" / "tasks").glob("*.json"))]
-            primary = LocalModelConfig(provider="llamacpp", model_id="primary-config-placeholder", model_version="unconfigured", endpoint=args.endpoint)
             verifier = LocalModelConfig(provider="llamacpp", model_id=args.model_id, model_version=args.model_version, endpoint=args.endpoint, timeout_seconds=args.timeout)
-            report = run_local_batch(args.database, tasks, stage="verify", primary_config=primary, verifier_config=verifier, retries=args.retries)
+            report = run_local_batch(args.database, tasks, stage="verify", primary_config=None, verifier_config=verifier, retries=args.retries)
         elif args.verify_cmd == "status":
             with AnnotationDatabase(args.database) as db:
                 report = db.batch_status(args.run_id)
@@ -470,8 +684,45 @@ def main() -> None:
         reference_payload = json.loads(Path(args.reference).read_text(encoding="utf-8"))
         predicted = predicted_payload.get("claims", []) if isinstance(predicted_payload, dict) else predicted_payload
         reference = reference_payload.get("claims", []) if isinstance(reference_payload, dict) else reference_payload
-        report = hybrid_evaluation(predicted, reference, threshold=args.threshold, embedding_adapter=DeterministicHashEmbeddingAdapter())
-        report["provenance"] = {"embedding_model": "deterministic-local-fixture", "embedding_revision": "1", "threshold": args.threshold, "algorithm": "strict_then_local_embedding_candidate_retrieval_greedy_matching_v1", "semantic_verifier": "not_implemented"}
+        embedding_options = (args.embedding_endpoint, args.embedding_model_id, args.embedding_model_revision)
+        if any(embedding_options):
+            if not all(embedding_options):
+                raise ValueError("Local embeddings require endpoint, model ID, and exact model revision")
+            from .local_embeddings import LocalEmbeddingConfig, LocalOpenAIEmbeddingAdapter
+            embedding_model_id = args.embedding_model_id
+            embedding_model_revision = args.embedding_model_revision
+            embedding_adapter = LocalOpenAIEmbeddingAdapter(LocalEmbeddingConfig(
+                endpoint=args.embedding_endpoint,
+                model_id=embedding_model_id,
+                model_revision=embedding_model_revision,
+                cache_path=args.embedding_cache,
+            ))
+            embedding_backend = "loopback_openai_compatible"
+        else:
+            if args.embedding_cache:
+                raise ValueError("--embedding-cache requires a configured local embedding endpoint and model identity")
+            embedding_model_id = "deterministic-local-fixture"
+            embedding_model_revision = "1"
+            embedding_adapter = DeterministicHashEmbeddingAdapter()
+            embedding_backend = "deterministic_fixture"
+        report = hybrid_evaluation(
+            predicted,
+            reference,
+            threshold=args.threshold,
+            embedding_adapter=embedding_adapter,
+            embedding_model_id=embedding_model_id,
+            embedding_model_revision=embedding_model_revision,
+        )
+        report["provenance"] = {
+            "embedding_backend": embedding_backend,
+            "embedding_model": embedding_model_id,
+            "embedding_revision": embedding_model_revision,
+            "embedding_endpoint": args.embedding_endpoint,
+            "embedding_cache": str(args.embedding_cache) if args.embedding_cache else None,
+            "threshold": args.threshold,
+            "algorithm": "strict_then_embedding_candidate_retrieval_augmenting_path_matching_v1",
+            "semantic_verifier": "not_implemented",
+        }
         output = Path(args.out)
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")

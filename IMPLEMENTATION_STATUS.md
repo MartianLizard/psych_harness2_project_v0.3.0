@@ -23,12 +23,12 @@ This document is authoritative for what the checked-in code actually does. Desig
 | Generation stage contracts and backends | Versioned stage contracts, deterministic separated stage streams, curated seeded family and structurally distinct family, declared dimension effects | Not wired into the primary smoke generator; no stratified pilot quotas or human-review acceptance |
 | Offline Score A fixture evaluator | Text-grounded-only annotation input, task binding, exact/relaxed span metrics, macro-F1, missing-prediction coverage, unsupported claims and boundary violations | Semantic adjudication, calibration, PR-AUC, confidence intervals, annotation disagreement and separate trusted evaluator process remain pending |
 | Hybrid annotation primitives | Append-only provenance records, private deterministic oracle export, local-only model adapter contracts, deterministic verification, disagreement aggregation and review/audit queue generation | Persistent human pilot and complete adjudication workflow remain |
-| Local model inference | Loopback-only llama.cpp/OpenAI-compatible HTTP backend, timeout/error classes, schema validation, reproducible config hashing and optional real-server test | Real-server execution depends on an externally started loopback llama.cpp server |
-| Persistent annotation database | SQLite migrations, runs, tasks, annotations, evidence, verification, adjudication, provenance and backup/export | Operational assignment/reliability reporting still need CLI/report expansion |
-| Semantic verification/adjudication | Separate verifier output schema, independent persisted verification results and corrected adjudication records | Real separate verifier model execution is not yet exposed as a complete CLI run |
-| Reliability primitives | Cohen kappa, Fleiss kappa, percent agreement, span exact/IoU/overlap and multi-label agreement | Krippendorff alpha, confidence intervals and expanded persisted report generation remain |
-| Calibration/abstention | Brier score, reliability bins, ECE and risk-coverage/false-acceptance reports | No held-out calibration fit method or reliability diagram rendering |
-| Full pipeline evaluation | Claim extraction, exact/overlap evidence, attribution, negation, temporal and source-separation reports | Semantic claim equivalence and confidence intervals remain |
+| Local model inference | Loopback-only llama.cpp/OpenAI-compatible HTTP backend, timeout/error classes, schema validation, reproducible config hashing, optional real-server test and `annotate machine-run` primary batch CLI; machine annotations link to persisted annotation-run provenance | Real-server execution depends on an externally started loopback llama.cpp server; no model download/startup or research-valid model configuration is supplied |
+| Persistent annotation database | SQLite migrations, runs, tasks, annotations, evidence, verification, adjudication, provenance, primary/verifier batches, annotator-scoped assignment export, schema-validated submission/completion and adjudication export/submission CLI | Human pilot submission/adjudication remains partial; no annotation UI, study-grade assignment scheduler or person/cluster-aware reporting |
+| Semantic verification/adjudication | Separate verifier output schema, local verifier batch run/status/export CLI, machine-primary-only selection, persisted verification results and corrected adjudication records | Real-server execution requires an externally configured verifier; distinct `model_id` is enforced, but model-family independence and research quality are not validated |
+| Reliability primitives | Cohen/Fleiss kappa, percent/span/multilabel agreement, nominal/ordinal Krippendorff alpha, weighted Cohen kappa and item/cluster bootstrap intervals | External-reference validation, cluster-aware persisted inputs and complete CLI reporting remain |
+| Calibration/abstention | Brier/ECE, risk-coverage/false-acceptance, temperature/isotonic fitting, persisted split-linked datasets/parameters and held-out reports with sample-ID overlap checks | Independent resampling-unit selection and reliability diagram rendering remain |
+| Full pipeline evaluation | Claim extraction, evidence/attribution/negation/temporal/source reports, strict/fixture-semantic/hybrid claim reports, and optional loopback OpenAI-compatible embedding retrieval with SQLite cache | Research-validated semantic equivalence/verifier, model/checkpoint validation and confidence intervals remain |
 | Grouped split and duplicate primitives | Person-held-out and grouped manifest generation, paired-family checks, exact/near-duplicate fingerprints and negative split fixtures | Scenario/template/generator lineage is not complete for external data; no immutable freeze-store or oversized-component analysis |
 | Versioning | Package and source version aligned at 0.3.0 via dynamic package metadata | Lockfile and CI release automation pending |
 
@@ -39,9 +39,9 @@ This document is authoritative for what the checked-in code actually does. Desig
 - Full metadata-noise distributions or preregistered experiment randomizer.
 - Full ontology review and expert-approved profile-to-text crosswalk.
 - Grouped train/development/locked-test split generator and deduplication pipeline.
-- Human annotation UI, assignment scheduler, training/calibration, adjudication and inter-rater reliability.
-- Real local or hosted LLM semantic annotation and separate semantic verification model calls.
-- Claim-level semantic matching, evidence span scoring, calibration, abstention curves and complete Score A.
+- Human annotation UI, study-grade assignment scheduler and training/calibration; JSON assignment/submission/adjudication and reliability primitives require validation on a real human pilot.
+- Research-validated semantic annotation and separate-model verification; local llama.cpp batch execution is implemented but requires an externally configured server/model and independent quality validation.
+- Research-validated semantic claim matching; production evidence-span scoring and complete Score A.
 - The offline freeze primitive is not an independent evaluator or trusted separate process.
 - Production Score B eligibility/aggregation and Score C diagnostics.
 - Auxiliary dataset ingestion/normalization adapters and license verification.

@@ -60,29 +60,32 @@ def fit_isotonic(probabilities: Iterable[float], labels: Iterable[int], *, calib
         raise ValueError("calibration data cannot be empty")
     if any(label not in (0, 1) for _, label in pairs):
         raise ValueError("labels must be binary")
+    if any(not (0.0 <= probability <= 1.0) for probability, _ in pairs):
+        raise ValueError("Probabilities must be in [0,1]")
 
-    # Pool adjacent violators for isotonic regression of binary means.
-    blocks: list[list[tuple[float, int]]] = [[pair] for pair in pairs]
-    while True:
-        merged = False
-        index = 0
-        while index < len(blocks) - 1:
-            left_mean = sum(label for _, label in blocks[index]) / len(blocks[index])
-            right_mean = sum(label for _, label in blocks[index + 1]) / len(blocks[index + 1])
-            if left_mean > right_mean:
-                blocks[index:index + 2] = [blocks[index] + blocks[index + 1]]
-                merged = True
-                index = 0
-            else:
-                index += 1
-        if not merged:
-            break
+    # Pool equal predictors first: tied inputs must receive the same fitted value.
+    blocks: list[list[float]] = []  # [lower x, upper x, count, positive labels]
+    for probability, label in pairs:
+        if blocks and probability == blocks[-1][1]:
+            blocks[-1][2] += 1
+            blocks[-1][3] += label
+        else:
+            blocks.append([probability, probability, 1, label])
 
-    thresholds: list[float] = []
-    values: list[float] = []
-    for block in blocks:
-        thresholds.append(max(probability for probability, _ in block))
-        values.append(sum(label for _, label in block) / len(block))
+    # Pool adjacent violators, preserving each block's observation weight.
+    index = 0
+    while index < len(blocks) - 1:
+        left_mean = blocks[index][3] / blocks[index][2]
+        right_mean = blocks[index + 1][3] / blocks[index + 1][2]
+        if left_mean > right_mean:
+            left, right = blocks[index], blocks[index + 1]
+            blocks[index:index + 2] = [[left[0], right[1], left[2] + right[2], left[3] + right[3]]]
+            index = max(0, index - 1)
+        else:
+            index += 1
+
+    thresholds = [block[1] for block in blocks]
+    values = [block[3] / block[2] for block in blocks]
 
     return {
         "method": "isotonic_regression",
