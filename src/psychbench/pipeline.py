@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import sqlite3
 from collections import defaultdict
 from pathlib import Path
@@ -91,6 +92,30 @@ def leakage_audit(run_dir: str | Path) -> dict[str, Any]:
         for key in forbidden:
             if key in payload:
                 findings.append({"severity": "error", "code": "private_field_in_candidate", "detail": f"{task_id}:{key}"})
+        # Opaque ID check: task and text IDs must not reveal canonical or generation info.
+        if task_id and not re.match(r"^task_[a-f0-9]{32}$", task_id):
+            findings.append({"severity": "error", "code": "non_opaque_task_id", "detail": f"{task_id}"})
+        visible = payload.get("visible_metadata", {})
+        for leaked in ("generator_version", "seed", "template_family_id", "profile", "generation_intent"):
+            if leaked in visible:
+                findings.append({
+                    "severity": "error",
+                    "code": "generation_metadata_in_visible",
+                    "detail": f"{task_id}:{leaked}",
+                })
+        # Template fingerprint check: boilerplate sentence fragments reveal the generator family.
+        for text in payload.get("texts", []):
+            text_id = text.get("text_id", "")
+            if text_id and not re.match(r"^text_[a-f0-9]{32}$", text_id):
+                findings.append({"severity": "error", "code": "non_opaque_text_id", "detail": f"{task_id}:{text_id}"})
+            body = text.get("text", "")
+            for frag in ("I keep wondering whether the silence means", "I made a mistake and keep thinking", "I do not know what will happen"):
+                if frag in body:
+                    findings.append({
+                        "severity": "warning",
+                        "code": "template_fingerprint",
+                        "detail": f"{task_id}:{text_id}:{frag[:30]}...",
+                    })
         canonical = _canonical({k: payload[k] for k in ("schema_version", "task_type", "texts", "visible_metadata", "language", "instruction")})
         text_hash = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
         text_hashes[text_hash].append(task_id)

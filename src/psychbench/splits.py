@@ -47,14 +47,56 @@ def build_grouped_split(
     if strategy == "person_held_out":
         group_keys = {family: person for _, family, person, _, _ in linkage}
     elif strategy in {"scenario_held_out", "template_held_out", "generator_held_out"}:
-        # Smoke-family fallback: scenario/template/generator groups are explicit
-        # in generation records, but scenario lineage is the only one currently
-        # available without weakening candidate privacy.
         generation = run / "private" / "generation.sqlite"
+        oracle = run / "oracle" / "oracle.sqlite"
+        # Build a mapping from canonical text_id to its scenario/generator/template attributes.
+        text_attrs: dict[str, dict[str, str]] = {}
         with sqlite3.connect(f"file:{generation}?mode=ro", uri=True) as db:
-            scenario_by_person = dict(db.execute("SELECT person_id, MIN(scenario_id) FROM texts GROUP BY person_id"))
-        person_to_family: dict[str, str] = {person: family for _, family, person, _, _ in linkage}
-        group_keys = {family: scenario_by_person.get(person, "unknown") for family, person in person_to_family.items()}
+            text_rows = db.execute(
+                "SELECT text_id, scenario_id FROM texts"
+            ).fetchall()
+            for text_id, scenario_id in text_rows:
+                text_attrs[text_id] = {"scenario_id": scenario_id}
+
+        # Each task links to its canonical text IDs; use the first text's attributes
+        # as the group key for the whole task.
+        group_keys = {}
+        with sqlite3.connect(f"file:{oracle}?mode=ro", uri=True) as db:
+            intent_rows = db.execute(
+                "SELECT text_id, intent_json FROM generation_intents"
+            ).fetchall()
+            intent_attrs: dict[str, dict[str, str]] = {}
+            for text_id, intent_json in intent_rows:
+                intent = json.loads(intent_json)
+                intent_attrs[text_id] = {
+                    "template_family_id": intent.get("template_family_id"),
+                    "generator_version": intent.get("generator_version"),
+                }
+
+            for _, family, person, _, _ in linkage:
+                # Find the task's canonical text IDs to determine its group.
+                row = db.execute(
+                    "SELECT canonical_text_ids_json FROM task_linkage WHERE case_family_id=?",
+                    (family,),
+                ).fetchone()
+                if row is None:
+                    group_keys[family] = "unknown"
+                    continue
+                canonical_ids = json.loads(row[0])
+                group_value = "unknown"
+                for cid in canonical_ids:
+                    attrs = text_attrs.get(cid, {})
+                    intent_attr = intent_attrs.get(cid, {})
+                    combined = {**attrs, **intent_attr}
+                    if strategy == "scenario_held_out":
+                        group_value = combined.get("scenario_id", "unknown")
+                    elif strategy == "template_held_out":
+                        group_value = combined.get("template_family_id", "unknown")
+                    elif strategy == "generator_held_out":
+                        group_value = combined.get("generator_version", "unknown")
+                    if group_value != "unknown":
+                        break
+                group_keys[family] = group_value
     else:
         group_keys = {family: family for _, family, _, _, _ in linkage}
 

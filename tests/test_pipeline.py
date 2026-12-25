@@ -40,6 +40,41 @@ def test_leakage_audit_passes_clean_run_and_catches_injected_field(tmp_path):
     assert any(f["code"] == "private_field_in_candidate" for f in report["findings"])
 
 
+def test_leakage_audit_catches_non_opaque_task_id(tmp_path):
+    run = generate(72, 1, tmp_path / "run", texts_per_person=1, include_all_conditions=False)
+    task_path = next((run / "candidate" / "tasks").glob("*.json"))
+    task = json.loads(task_path.read_text())
+    task["task_id"] = "task_canonical_12345"  # non-opaque, reveals canonical ID
+    task_path.write_text(json.dumps(task))
+    report = leakage_audit(run)
+    assert report["status"] == "failure"
+    assert any(f["code"] == "non_opaque_task_id" for f in report["findings"])
+
+
+def test_leakage_audit_catches_generation_metadata_in_visible(tmp_path):
+    run = generate(72, 1, tmp_path / "run", texts_per_person=1, include_all_conditions=False)
+    task_path = next((run / "candidate" / "tasks").glob("*.json"))
+    task = json.loads(task_path.read_text())
+    task["visible_metadata"]["generator_version"] = "smoke-generator-0.3.0"
+    task_path.write_text(json.dumps(task))
+    report = leakage_audit(run)
+    assert report["status"] == "failure"
+    assert any(f["code"] == "generation_metadata_in_visible" for f in report["findings"])
+
+
+def test_leakage_audit_catches_template_fingerprint(tmp_path):
+    run = generate(42, 1, tmp_path / "run", texts_per_person=1, include_all_conditions=False)
+    fingerprint = "I made a mistake and keep thinking about what might go wrong next."
+    for task_path in (run / "candidate" / "tasks").glob("*.json"):
+        task = json.loads(task_path.read_text())
+        task["texts"][0]["text"] = fingerprint
+        task_path.write_text(json.dumps(task))
+    report = leakage_audit(run)
+    assert report["status"] == "passed"
+    fingerprints = [f for f in report["findings"] if f["code"] == "template_fingerprint"]
+    assert len(fingerprints) == 2  # one per task file (text_only + contextual)
+
+
 def test_annotation_offsets_validate_against_unicode_code_points():
     task = {
         "task_id": "task_" + "a" * 32,

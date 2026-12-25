@@ -523,7 +523,17 @@ def main() -> None:
             output.write_text(json.dumps({"schema_version": "1.0", "annotations": records}, indent=2) + "\n", encoding="utf-8")
             print(json.dumps({"exported_annotation_count": len(records), "out": str(output)}, indent=2))
     elif args.cmd == "reliability-report":
-        from .reliability import cohen_kappa, fleiss_kappa, percent_agreement
+        from .reliability import (
+            bootstrap_confidence_interval,
+            cluster_bootstrap_confidence_interval,
+            cohen_kappa,
+            fleiss_kappa,
+            krippendorff_alpha,
+            multilabel_agreement,
+            percent_agreement,
+            span_agreement,
+            weighted_cohen_kappa,
+        )
         payload = json.loads(Path(args.ratings).read_text(encoding="utf-8"))
         matrix = payload["ratings"]
         report = {
@@ -532,6 +542,44 @@ def main() -> None:
         }
         if len(matrix) and len(matrix[0]) == 2:
             report["cohen_kappa"] = cohen_kappa([row[0] for row in matrix], [row[1] for row in matrix])
+        # Krippendorff alpha (nominal and ordinal)
+        categories = payload.get("categories")
+        report["krippendorff_alpha_nominal"] = krippendorff_alpha(matrix, level="nominal")
+        report["krippendorff_alpha_ordinal"] = krippendorff_alpha(matrix, level="ordinal", categories=categories)
+        # Weighted Cohen kappa (requires categories)
+        if categories and len(matrix) and len(matrix[0]) == 2:
+            report["weighted_cohen_kappa"] = weighted_cohen_kappa(
+                [row[0] for row in matrix], [row[1] for row in matrix], categories
+            )
+        # Span agreement (requires spans_a / spans_b)
+        spans_a = payload.get("spans_a")
+        spans_b = payload.get("spans_b")
+        if spans_a and spans_b:
+            report["span_agreement"] = span_agreement(spans_a, spans_b)
+        # Multi-label agreement (requires labels_a / labels_b)
+        labels_a = payload.get("labels_a")
+        labels_b = payload.get("labels_b")
+        if labels_a and labels_b:
+            report["multilabel_agreement"] = multilabel_agreement(labels_a, labels_b)
+        # Bootstrap CIs
+        bootstrap = payload.get("bootstrap")
+        if bootstrap:
+            values = bootstrap.get("values")
+            if values:
+                report["bootstrap_item"] = bootstrap_confidence_interval(
+                    values,
+                    iterations=bootstrap.get("iterations", 1000),
+                    confidence=bootstrap.get("confidence", 0.95),
+                    seed=bootstrap.get("seed", 0),
+                )
+            clusters = bootstrap.get("clusters")
+            if clusters:
+                report["bootstrap_cluster"] = cluster_bootstrap_confidence_interval(
+                    clusters,
+                    iterations=bootstrap.get("iterations", 1000),
+                    confidence=bootstrap.get("confidence", 0.95),
+                    seed=bootstrap.get("seed", 0),
+                )
         output = Path(args.out)
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")

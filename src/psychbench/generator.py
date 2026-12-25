@@ -42,6 +42,12 @@ SCENARIOS = (
 SOURCE_GENRES = ("private_note", "chat_message", "forum_post", "journal_entry")
 DOMAINS = ("work", "relationship", "social", "daily_life")
 
+BACKEND_FAMILIES = {
+    "smoke": VERSION,
+    "curated": "curated-deterministic-0.4.0",
+    "structural": "structural-deterministic-0.4.0",
+}
+
 
 class GenerationError(RuntimeError):
     """Raised when a generation run cannot be safely completed."""
@@ -161,7 +167,14 @@ def _sample_profile(seed: int, person_index: int) -> dict[str, Any]:
     }
 
 
-def _sample_person_texts(seed: int, person_index: int, person_id: str, profile: dict[str, Any], texts_per_person: int) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
+def _sample_person_texts(
+    seed: int,
+    person_index: int,
+    person_id: str,
+    profile: dict[str, Any],
+    texts_per_person: int,
+    backend: str = "smoke",
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
     texts: list[dict[str, Any]] = []
     intents: list[dict[str, Any]] = []
     scenarios: dict[str, dict[str, Any]] = {}
@@ -171,8 +184,6 @@ def _sample_person_texts(seed: int, person_index: int, person_id: str, profile: 
     for text_index in range(texts_per_person):
         scenario_rng = _rng(seed, "scenario", person_index, text_index)
         scenario_id, scenario_desc, domain = scenario_rng.choice(SCENARIOS)
-        scenario = {"scenario_id": scenario_id, "description": scenario_desc, "domain": domain}
-        scenarios[scenario_id] = scenario
 
         intention_rng = _rng(seed, "intent", person_index, text_index)
         if intention_rng.random() < 0.22:
@@ -185,8 +196,39 @@ def _sample_person_texts(seed: int, person_index: int, person_id: str, profile: 
 
         state_rng = _rng(seed, "state", person_index, text_index)
         state = profile["dimensions"]["state_tendency"] if text_index == 0 else state_rng.choice(STATES)
+
+        # Generate text via the selected backend.
         language_rng = _rng(seed, "language", person_index, text_index)
-        text, _ = _text_for(expressed_theme, state, response, scenario_desc, language_rng)
+        if backend == "smoke":
+            text, _ = _text_for(expressed_theme, state, response, scenario_desc, language_rng)
+            generator_id = VERSION
+            template_family_id = "smoke-template-v1"
+            backend_scenario_id = scenario_id
+            backend_domain = domain
+            backend_scenario_desc = scenario_desc
+        else:
+            from .generation_backends import curated_text_family, structural_text_family
+
+            if backend == "curated":
+                result = curated_text_family(seed, person_index, text_index, profile)
+            elif backend == "structural":
+                result = structural_text_family(seed, person_index, text_index, profile)
+            else:
+                raise ValueError(f"Unknown backend: {backend}")
+            text = result["text"]
+            backend_scenario_id = result["scenario_id"]
+            backend_domain = result["domain"]
+            generator_id = result["generator_id"]
+            template_family_id = result["template_family_id"]
+            backend_scenario_desc = f"{backend} scenario"
+
+        scenario = {
+            "scenario_id": backend_scenario_id,
+            "description": backend_scenario_desc,
+            "domain": backend_domain,
+        }
+        scenarios[backend_scenario_id] = scenario
+
         source_rng = _rng(seed, "source", person_index, text_index)
         source_genre = source_rng.choice(SOURCE_GENRES)
         text_id = _stable_id(seed, "text", person_index, text_index)
@@ -197,8 +239,8 @@ def _sample_person_texts(seed: int, person_index: int, person_id: str, profile: 
             "person_id": person_id,
             "sequence_index": text_index,
             "relative_day": relative_day,
-            "scenario_id": scenario_id,
-            "domain": domain,
+            "scenario_id": backend_scenario_id,
+            "domain": backend_domain,
             "source_genre": source_genre,
             "text": text,
         }
@@ -212,7 +254,8 @@ def _sample_person_texts(seed: int, person_index: int, person_id: str, profile: 
             },
             "state": state,
             "generation_intent": "Express a natural response to the scenario; do not state a trait inventory.",
-            "generator_version": VERSION,
+            "generator_version": generator_id,
+            "template_family_id": template_family_id,
         })
 
     return texts, intents, list(scenarios.values())
@@ -404,6 +447,7 @@ def generate(
     include_all_conditions: bool = True,
     *,
     project_root: str | Path | None = None,
+    backend: str = "smoke",
 ) -> Path:
     """Generate and atomically publish a new immutable run directory.
 
@@ -414,6 +458,8 @@ def generate(
         raise ValueError("people and texts_per_person must be >= 1")
     if not isinstance(seed, int):
         raise TypeError("seed must be an integer")
+    if backend not in BACKEND_FAMILIES:
+        raise ValueError(f"Unknown backend: {backend}. Available: {sorted(BACKEND_FAMILIES)}")
 
     config = load_project_config(project_root)
     configured_conditions = tuple(config.generation["metadata_conditions"])
@@ -466,7 +512,7 @@ def generate(
                     (person_id, _canonical_json(profile)),
                 )
 
-                texts, intents, scenarios = _sample_person_texts(seed, person_index, person_id, profile, texts_per_person)
+                texts, intents, scenarios = _sample_person_texts(seed, person_index, person_id, profile, texts_per_person, backend=backend)
                 all_intents.extend(intents)
                 for scenario in scenarios:
                     scenario_rows[scenario["scenario_id"]] = scenario

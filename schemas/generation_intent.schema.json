@@ -10,7 +10,8 @@
     "intended_dimensions": {"type": "object"},
     "state": {"type": "string"},
     "generation_intent": {"type": "string"},
-    "generator_version": {"type": "string"}
+    "generator_version": {"type": "string"},
+    "template_family_id": {"type": "string"}
   },
   "additionalProperties": false
 }

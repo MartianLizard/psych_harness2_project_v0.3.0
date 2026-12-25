@@ -42,12 +42,17 @@ Local Python tooling was missing at the start of this continuation; the environm
 - Added `calibration-fit` and `calibration-status`, SQLite migration 4 for append-only calibration datasets/runs, hashed sample-ID storage, distinct split IDs and overlap checks, with separate uncalibrated and calibrated held-out reports.
 - Fixed calibration CLI label/confidence pairing when some records have null confidence and pooled tied probability values in isotonic regression.
 - Added optional loopback-only OpenAI-compatible embedding inference with an opt-in SQLite cache; model identity/revision are supplied by the user and no model downloads occur. Retrieval remains unvalidated and is not treated as semantic verification.
+- Added SQLite migration 5: `people`, `provenance_records`, `cases`, `case_task_links`, `interactions`, `interaction_participants`, `participant_roles`, `interaction_context`, `interaction_reports`, `relationship_assertions`, plus `person_interaction_roles` view.
+- Added `src/psychbench/case_graph.py`: trusted relational API for cases, interactions, participant roles, context facts, interaction reports, and relationship assertions; person-centric and interaction-centric views derived by query, not duplicated copies.
+- Added `src/psychbench/identity_vault.py`: separate HMAC pseudonymization vault with operator-provisioned key file, mode 0600 key/0700 directory enforcement, key fingerprint verification, scope-bound alias resolution, and explicit cross-source linking with rationale hashing.
+- Upgraded `semantic_matching.maximum_weight_matching` to a successive-shortest-augmenting-path algorithm (maximum-cardinality, then maximum-weight one-to-one matching); `strict_evaluation` now enforces one-to-one counts (no recall above 1 or negative unmatched counts).
+- Added `tests/test_case_graph.py`, `tests/test_identity_vault.py`, `tests/test_calibration_workflow.py`, `tests/test_local_embeddings.py`.
 
 ### Verification performed
 
 | Check | Result |
 |---|---|
-| `.venv/bin/python -m pytest -q` | **118 passed, 1 skipped** (optional real-server test skipped; no server configured) |
+| `.venv/bin/python -m pytest -q` | **125 passed, 1 skipped** (optional real-server test skipped; no server configured) |
 | `python scripts/verify_repo.py` | **Passed** — 20 JSON Schemas, 9 YAML files, local-only config checks and required files |
 | `python -m compileall -q src tests scripts` | **Passed** |
 | `bash -n scripts/run_candidate_isolated.sh scripts/run_local_demo.sh` | **Passed** |

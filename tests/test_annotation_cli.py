@@ -240,3 +240,31 @@ def test_calibration_fit_cli_persists_datasets_parameters_and_held_out_report(tm
     assert persisted["datasets"]["calibration"]["split_id"] == "cal-v1"
     assert persisted["datasets"]["evaluation"]["split_id"] == "eval-v1"
     assert counts == len(calibration_records) + len(evaluation_records)
+
+
+def test_reliability_report_cli_reports_all_metrics(tmp_path, monkeypatch, capsys):
+    from psychbench.cli import main
+
+    payload = {
+        "ratings": [
+            ["yes", "yes", "yes"],
+            ["no", "no", "no"],
+            ["yes", "yes", None],
+        ],
+        "categories": ["no", "yes"],
+    }
+    payload_path = tmp_path / "ratings.json"
+    payload_path.write_text(json.dumps(payload))
+    output_path = tmp_path / "reliability-report.json"
+    monkeypatch.setattr("sys.argv", [
+        "psychbench", "reliability-report", str(payload_path), "--out", str(output_path),
+    ])
+    main()
+    capsys.readouterr()
+    report = json.loads(output_path.read_text(encoding="utf-8"))
+    assert "percent_agreement" in report
+    assert "fleiss_kappa" in report
+    assert "krippendorff_alpha_nominal" in report
+    assert "krippendorff_alpha_ordinal" in report
+    assert report["krippendorff_alpha_nominal"]["alpha"] == 1.0
+    assert report["krippendorff_alpha_ordinal"]["alpha"] == 1.0
