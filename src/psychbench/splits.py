@@ -33,7 +33,13 @@ def build_grouped_split(
     strategy: str,
     seed_reference: str,
 ) -> dict[str, Any]:
-    """Build an immutable grouped split manifest; paired family variants stay together."""
+    """Build a grouped split manifest in which no text appears in two partitions.
+
+    Person groups and custom groups (families connected by shared texts) are
+    disjoint by construction. For the attribute strategies a longitudinal case
+    can span several groups; if those groups land in different partitions the
+    case is listed in ``excluded_case_families`` instead of leaking its texts.
+    """
     run = Path(run_dir)
     if strategy not in {"person_held_out", "scenario_held_out", "template_held_out", "generator_held_out", "custom_grouped"}:
         raise ValueError(f"Unsupported split strategy: {strategy}")
@@ -41,84 +47,75 @@ def build_grouped_split(
     oracle = run / "oracle" / "oracle.sqlite"
     with sqlite3.connect(f"file:{oracle}?mode=ro", uri=True) as db:
         linkage = db.execute(
-            "SELECT task_id, case_family_id, person_id, condition, task_type FROM task_linkage"
+            "SELECT DISTINCT case_family_id, person_id, canonical_text_ids_json FROM task_linkage"
         ).fetchall()
 
+    family_texts = {family: json.loads(text_ids) for family, _, text_ids in linkage}
+
     if strategy == "person_held_out":
-        group_keys = {family: person for _, family, person, _, _ in linkage}
-    elif strategy in {"scenario_held_out", "template_held_out", "generator_held_out"}:
-        generation = run / "private" / "generation.sqlite"
-        oracle = run / "oracle" / "oracle.sqlite"
-        # Build a mapping from canonical text_id to its scenario/generator/template attributes.
-        text_attrs: dict[str, dict[str, str]] = {}
-        with sqlite3.connect(f"file:{generation}?mode=ro", uri=True) as db:
-            text_rows = db.execute(
-                "SELECT text_id, scenario_id FROM texts"
-            ).fetchall()
-            for text_id, scenario_id in text_rows:
-                text_attrs[text_id] = {"scenario_id": scenario_id}
-
-        # Each task links to its canonical text IDs; use the first text's attributes
-        # as the group key for the whole task.
-        group_keys = {}
-        with sqlite3.connect(f"file:{oracle}?mode=ro", uri=True) as db:
-            intent_rows = db.execute(
-                "SELECT text_id, intent_json FROM generation_intents"
-            ).fetchall()
-            intent_attrs: dict[str, dict[str, str]] = {}
-            for text_id, intent_json in intent_rows:
-                intent = json.loads(intent_json)
-                intent_attrs[text_id] = {
-                    "template_family_id": intent.get("template_family_id"),
-                    "generator_version": intent.get("generator_version"),
-                }
-
-            for _, family, person, _, _ in linkage:
-                # Find the task's canonical text IDs to determine its group.
-                row = db.execute(
-                    "SELECT canonical_text_ids_json FROM task_linkage WHERE case_family_id=?",
-                    (family,),
-                ).fetchone()
-                if row is None:
-                    group_keys[family] = "unknown"
-                    continue
-                canonical_ids = json.loads(row[0])
-                group_value = "unknown"
-                for cid in canonical_ids:
-                    attrs = text_attrs.get(cid, {})
-                    intent_attr = intent_attrs.get(cid, {})
-                    combined = {**attrs, **intent_attr}
-                    if strategy == "scenario_held_out":
-                        group_value = combined.get("scenario_id", "unknown")
-                    elif strategy == "template_held_out":
-                        group_value = combined.get("template_family_id", "unknown")
-                    elif strategy == "generator_held_out":
-                        group_value = combined.get("generator_version", "unknown")
-                    if group_value != "unknown":
-                        break
-                group_keys[family] = group_value
+        family_groups = {family: {person} for family, person, _ in linkage}
+    elif strategy == "custom_grouped":
+        family_groups = {family: {group} for family, group in _connected_families(family_texts).items()}
     else:
-        group_keys = {family: family for _, family, _, _, _ in linkage}
+        attributes = _text_attributes(run, strategy)
+        family_groups = {
+            family: {attributes.get(text_id) or "unknown" for text_id in text_ids}
+            for family, text_ids in family_texts.items()
+        }
 
-    unique_groups = sorted(set(group_keys.values()))
-    assignments: list[dict[str, str]] = []
-    for group in unique_groups:
+    partition: dict[str, str] = {}
+    for group in sorted(set().union(*family_groups.values())):
         bucket = int(hashlib.sha256(f"{seed_reference}:{strategy}:{group}".encode("utf-8")).hexdigest()[:8], 16) % 10
-        split = "train" if bucket < 7 else ("development" if bucket < 9 else "locked_test")
-        assignments.append({"group_id": group, "split": split})
+        partition[group] = "train" if bucket < 7 else ("development" if bucket < 9 else "locked_test")
 
-    family_to_group = dict(group_keys)
+    paired: list[dict[str, str]] = []
+    excluded: list[dict[str, str]] = []
+    for family, groups in sorted(family_groups.items()):
+        if len({partition[group] for group in groups}) == 1:
+            paired.append({"case_family_id": family, "group_id": min(groups)})
+        else:
+            excluded.append({"case_family_id": family, "reason": "groups_cross_splits"})
     return {
-        "split_version": f"{strategy}-1.0",
+        "split_version": f"{strategy}-1.1",
         "dataset_content_sha256": manifest["dataset_content_sha256"],
         "strategy": strategy,
         "seed_reference": seed_reference,
-        "assignments": assignments,
-        "paired_case_families": [
-            {"case_family_id": family, "group_id": group} for family, group in sorted(family_to_group.items())
-        ],
+        "assignments": [{"group_id": group, "split": split} for group, split in partition.items()],
+        "paired_case_families": paired,
+        "excluded_case_families": excluded,
         "locked_test_freeze": True,
     }
+
+
+def _connected_families(family_texts: dict[str, list[str]]) -> dict[str, str]:
+    """Label each family with the smallest family ID it is linked to through shared texts."""
+    parent = {family: family for family in family_texts}
+
+    def find(family: str) -> str:
+        while parent[family] != family:
+            parent[family] = parent[parent[family]]
+            family = parent[family]
+        return family
+
+    first_family: dict[str, str] = {}
+    for family, text_ids in sorted(family_texts.items()):
+        for text_id in text_ids:
+            a, b = sorted((find(family), find(first_family.setdefault(text_id, family))))
+            parent[b] = a
+    return {family: find(family) for family in family_texts}
+
+
+def _text_attributes(run: Path, strategy: str) -> dict[str, str]:
+    """Map canonical text IDs to the private attribute that a strategy holds out."""
+    if strategy == "scenario_held_out":
+        with sqlite3.connect(f"file:{run / 'private' / 'generation.sqlite'}?mode=ro", uri=True) as db:
+            return dict(db.execute("SELECT text_id, scenario_id FROM texts"))
+    field = "template_family_id" if strategy == "template_held_out" else "generator_version"
+    with sqlite3.connect(f"file:{run / 'oracle' / 'oracle.sqlite'}?mode=ro", uri=True) as db:
+        return {
+            text_id: json.loads(intent).get(field)
+            for text_id, intent in db.execute("SELECT text_id, intent_json FROM generation_intents")
+        }
 
 
 def validate_split_manifest(run_dir: str | Path, split: dict[str, Any]) -> dict[str, Any]:
@@ -134,26 +131,54 @@ def validate_split_manifest(run_dir: str | Path, split: dict[str, Any]) -> dict[
     oracle = run / "oracle" / "oracle.sqlite"
     findings: list[dict[str, Any]] = []
     with sqlite3.connect(f"file:{oracle}?mode=ro", uri=True) as db:
-        rows = db.execute("SELECT case_family_id, person_id, task_id, condition FROM task_linkage").fetchall()
-    family_partitions: dict[str, set[str]] = defaultdict(set)
-    assignment = {row["group_id"]: row["split"] for row in split["assignments"]}
+        rows = db.execute("SELECT DISTINCT case_family_id, person_id, canonical_text_ids_json FROM task_linkage").fetchall()
+    assignment: dict[str, str] = {}
+    for row in split["assignments"]:
+        if assignment.setdefault(row["group_id"], row["split"]) != row["split"]:
+            findings.append({"severity": "error", "code": "group_assigned_twice", "detail": row["group_id"]})
 
-    paired_families = split.get("paired_case_families", [])
-    family_to_group = {row["case_family_id"]: row["group_id"] for row in paired_families}
-    if family_to_group:
-        for family, person, task_id, condition in rows:
-            group = family_to_group.get(family)
-            if group is None:
-                findings.append({"severity": "error", "code": "family_missing_from_manifest", "detail": family})
-                continue
-            partition = assignment.get(group)
-            if partition is None:
+    if "paired_case_families" in split:
+        family_groups: dict[str, set[str]] = defaultdict(set)
+        for row in split["paired_case_families"]:
+            family_groups[row["case_family_id"]].add(row["group_id"])
+    elif split["strategy"] == "person_held_out":
+        family_groups = {family: {person} for family, person, _ in rows}
+    else:
+        raise ValueError("Split manifest must list paired_case_families for this strategy")
+    excluded = {row["case_family_id"] for row in split.get("excluded_case_families", [])}
+
+    text_partitions: dict[str, set[str]] = defaultdict(set)
+    person_partitions: dict[str, set[str]] = defaultdict(set)
+    for family, person, text_ids_json in rows:
+        if family in excluded:
+            continue
+        if not family_groups.get(family):
+            findings.append({"severity": "error", "code": "family_missing_from_manifest", "detail": family})
+            continue
+        partitions = set()
+        for group in sorted(family_groups[family]):
+            if group in assignment:
+                partitions.add(assignment[group])
+            else:
                 findings.append({"severity": "error", "code": "group_missing_from_manifest", "detail": group})
-                continue
-            family_partitions[family].add(partition)
-    for family, partitions in family_partitions.items():
-        if len(partitions) != 1:
+        if len(partitions) > 1:
             findings.append({"severity": "error", "code": "paired_family_crosses_splits", "detail": family, "splits": sorted(partitions)})
+        person_partitions[person] |= partitions
+        for text_id in json.loads(text_ids_json):
+            text_partitions[text_id] |= partitions
+    for text_id, partitions in sorted(text_partitions.items()):
+        if len(partitions) > 1:
+            findings.append({"severity": "error", "code": "text_crosses_splits", "detail": text_id, "splits": sorted(partitions)})
+    for person, partitions in sorted(person_partitions.items()):
+        if len(partitions) > 1:
+            # Expected when holding out another attribute, but it must be visible.
+            severity = "error" if split["strategy"] == "person_held_out" else "warning"
+            findings.append({"severity": severity, "code": "person_crosses_splits", "detail": person, "splits": sorted(partitions)})
+    for name in ("train", "development", "locked_test"):
+        if not any(name in partitions for partitions in text_partitions.values()):
+            findings.append({"severity": "warning", "code": "empty_split", "detail": name})
+    if excluded:
+        findings.append({"severity": "warning", "code": "case_families_excluded", "count": len(excluded), "detail": split["strategy"]})
 
     exact: dict[str, list[str]] = defaultdict(list)
     near: dict[str, list[str]] = defaultdict(list)
@@ -165,10 +190,10 @@ def validate_split_manifest(run_dir: str | Path, split: dict[str, Any]) -> dict[
         near[near_duplicate(text)].append(text_id)
     for digest, ids in exact.items():
         if len(ids) > 1:
-            findings.append({"severity": "warning", "code": "exact_duplicate_text", "count": len(ids), "detail": digest})
+            findings.append({"severity": "warning", "code": "exact_duplicate_text", "count": len(ids), "detail": digest, "splits": sorted(set().union(*(text_partitions.get(i, set()) for i in ids)))})
     for digest, ids in near.items():
         if len(ids) > 1:
-            findings.append({"severity": "warning", "code": "near_duplicate_text", "count": len(ids), "detail": digest})
+            findings.append({"severity": "warning", "code": "near_duplicate_text", "count": len(ids), "detail": digest, "splits": sorted(set().union(*(text_partitions.get(i, set()) for i in ids)))})
 
     status = "failure" if any(f["severity"] == "error" for f in findings) else "passed"
-    return {"status": status, "finding_count": len(findings), "findings": findings}
+    return {"status": status, "finding_count": len(findings), "warning_count": sum(f["severity"] == "warning" for f in findings), "findings": findings}

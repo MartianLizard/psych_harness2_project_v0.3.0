@@ -161,17 +161,22 @@ def deterministic_verify_annotation(task: dict[str, Any], annotation: dict[str, 
     """Verify evidence spans and required fields; does not receive oracle data."""
     errors: list[str] = []
     ontology_valid = True
-    try:
-        validate_annotation_for_task(annotation, task)
-    except Exception as exc:
-        errors.append(str(exc))
-
     if annotation.get("source") not in {"llm_primary", "llm_verifier", "decision_model", "human"}:
         errors.append("Unsupported annotation source")
-    raw_claims = annotation.get("raw_output", {}).get("claims")
-    if not isinstance(raw_claims, list):
-        errors.append("Missing claims array")
+    raw_output = annotation.get("raw_output")
+    raw_claims = raw_output.get("claims") if isinstance(raw_output, dict) else None
+    if not isinstance(raw_claims, list) or any(not isinstance(claim, dict) for claim in raw_claims):
+        errors.append("Missing or malformed claims array")
         raw_claims = []
+    try:
+        # Source records keep claims in raw_output and name their track in target.
+        validate_annotation_for_task({
+            "task_id": annotation.get("task_id", task["task_id"]),
+            "track": annotation.get("track") or annotation.get("target") or "text_grounded",
+            "claims": raw_claims,
+        }, task)
+    except (ValueError, KeyError, TypeError) as exc:
+        errors.append(f"Evidence validation failed: {exc}")
 
     ontology = yaml.safe_load((ROOT / "data" / "ontology.yaml").read_text(encoding="utf-8"))
     known_categories = set(ontology["dimensions"])
@@ -188,13 +193,13 @@ def deterministic_verify_annotation(task: dict[str, Any], annotation: dict[str, 
         task_id=task["task_id"],
         target="machine_verified",
         source="llm_verifier",
-        source_version="deterministic-verifier-1.0",
+        source_version="deterministic-verifier-1.1",
         input_text_hash_value=input_text_hash(task),
         raw_output={"verified_claims": raw_claims, "errors": errors},
         validation_status=status,
         validation_errors=errors,
         ontology_valid=ontology_valid,
         uncertainty_status="insufficient_evidence" if errors else "explicit",
-        prompt_or_rule_hash=hashlib.sha256(b"deterministic-evidence-verification-v1").hexdigest(),
+        prompt_or_rule_hash=hashlib.sha256(b"deterministic-evidence-verification-v2").hexdigest(),
         verified=True,
     )

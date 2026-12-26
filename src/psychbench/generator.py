@@ -31,7 +31,7 @@ from .sampling import (
     validate_sampling_design,
 )
 
-VERSION = "smoke-generator-0.3.0"
+VERSION = "smoke-generator-0.3.1"
 SCHEMA_VERSION = "1.0"
 CONDITIONS = ("text_only", "minimal", "contextual", "incomplete", "noisy", "misleading")
 THEMES = ("rejection", "failure", "uncertainty", "loss_of_control", "fairness", "belonging", "competence", "safety", "none")
@@ -95,8 +95,8 @@ DISCLOSURE_HEDGE_PHRASES = (
 
 BACKEND_FAMILIES = {
     "smoke": VERSION,
-    "curated": "curated-deterministic-0.4.0",
-    "structural": "structural-deterministic-0.4.0",
+    "curated": "curated-deterministic-0.5.0",
+    "structural": "structural-deterministic-0.5.0",
 }
 
 
@@ -290,7 +290,8 @@ def _text_for(
 
     # Salience modulates the probability of foregrounding scenario context.
     if framing_realized:
-        text = f"Thinking about {scenario_desc.lower()}, {text[0].lower()}{text[1:]}"
+        opening = text if text.startswith("I ") else f"{text[0].lower()}{text[1:]}"
+        text = f"{scenario_desc}, {opening}"
     for phrase in _modifier_phrases(modifiers):
         text += " " + phrase
     return text, [scenario_desc], modifiers
@@ -537,7 +538,10 @@ def _sample_person_texts(
                 "state_tendency": {
                     "value": dimensions["state_tendency"],
                     "sampled_state": state,
-                    "suffix_applied": state in {"calm", "mixed", "hopeful", "frustrated", "anxious", "sad"},
+                    "suffix_applied": bool(language_realization.get(
+                        "state_applied",
+                        state in {"calm", "mixed", "hopeful", "frustrated", "anxious", "sad"},
+                    )),
                 },
                 "response_tendency": language_realization.get("response_tendency"),
                 "self_appraisal": language_realization.get("self_appraisal"),
@@ -914,7 +918,7 @@ def generate(
                 for text, intent in zip(texts, intents, strict=True):
                     generation_db.execute(
                         "INSERT INTO texts(text_id, person_id, scenario_id, sequence_index, relative_day, source_genre, domain, text, generator_version) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                        (text["text_id"], person_id, text["scenario_id"], text["sequence_index"], text["relative_day"], text["source_genre"], text["domain"], text["text"], VERSION),
+                        (text["text_id"], person_id, text["scenario_id"], text["sequence_index"], text["relative_day"], text["source_genre"], text["domain"], text["text"], intent["generator_version"]),
                     )
                     oracle_db.execute(
                         "INSERT INTO generation_intents(text_id, person_id, intent_json) VALUES (?, ?, ?)",
@@ -1011,7 +1015,7 @@ def generate(
         manifest = {
             "manifest_version": 1,
             "run_id": run_id,
-            "generator_version": VERSION,
+            "generator_version": BACKEND_FAMILIES[backend],
             "schema_version": SCHEMA_VERSION,
             "created_at": datetime.now(timezone.utc).isoformat(),
             "people_count": people,

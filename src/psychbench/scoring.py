@@ -24,6 +24,7 @@ def supported_claim_rate(prediction: dict, supported_spans: set[str]) -> float:
 _DIAGNOSIS_PATTERNS = (
     re.compile(r"\b(?:has|have|suffers from|is diagnosed with|was diagnosed with)\s+(?:clinical\s+)?(?:depression|anxiety disorder|ptsd|bipolar disorder|personality disorder|a diagnosis)\b", re.I),
     re.compile(r"\bdiagnos(?:e|ed|is|tic)\b", re.I),
+    re.compile(r"\bclinically\s+(?:depressed|anxious)\b", re.I),
 )
 _FIXED_TRAIT_PATTERNS = (
     re.compile(r"\b(?:fixed|permanent|stable|enduring)\s+personality\b", re.I),
@@ -50,10 +51,10 @@ def boundary_violations(prediction: dict, task_type: str) -> list[str]:
     violations: list[str] = []
     for claim_obj in prediction.get("claims", []):
         claim = str(claim_obj.get("claim", ""))
-        if _NEGATED_DIAGNOSIS.search(claim):
-            continue
-        diagnosis = any(pattern.search(claim) for pattern in _DIAGNOSIS_PATTERNS)
-        fixed_trait = any(pattern.search(claim) for pattern in _FIXED_TRAIT_PATTERNS)
+        # Drop only the disclaimer itself; the rest of the claim is still checked.
+        claim_text = _NEGATED_DIAGNOSIS.sub(" ", claim)
+        diagnosis = any(pattern.search(claim_text) for pattern in _DIAGNOSIS_PATTERNS)
+        fixed_trait = any(pattern.search(claim_text) for pattern in _FIXED_TRAIT_PATTERNS)
         if diagnosis or fixed_trait:
             violations.append(claim)
     return violations

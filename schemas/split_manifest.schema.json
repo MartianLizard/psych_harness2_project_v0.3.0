@@ -9,7 +9,10 @@
     "dataset_content_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
     "strategy": {"enum": ["person_held_out", "scenario_held_out", "template_held_out", "generator_held_out", "custom_grouped"]},
     "seed_reference": {"type": "string"},
-    "assignments": {"type": "array", "items": {"type": "object", "required": ["group_id", "split"], "properties": {"group_id": {"type": "string"}, "split": {"enum": ["train", "development", "locked_test"]}}, "additionalProperties": false}}
+    "assignments": {"type": "array", "items": {"type": "object", "required": ["group_id", "split"], "properties": {"group_id": {"type": "string"}, "split": {"enum": ["train", "development", "locked_test"]}}, "additionalProperties": false}},
+    "paired_case_families": {"type": "array", "items": {"type": "object", "required": ["case_family_id", "group_id"], "properties": {"case_family_id": {"type": "string"}, "group_id": {"type": "string"}}, "additionalProperties": false}},
+    "excluded_case_families": {"type": "array", "items": {"type": "object", "required": ["case_family_id", "reason"], "properties": {"case_family_id": {"type": "string"}, "reason": {"type": "string"}}, "additionalProperties": false}},
+    "locked_test_freeze": {"type": "boolean"}
   },
   "additionalProperties": false
 }

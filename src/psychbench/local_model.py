@@ -107,6 +107,17 @@ def _extract_json(content: str) -> dict[str, Any]:
     return value
 
 
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def _open_loopback(request: urllib.request.Request, timeout: float) -> Any:
+    """Open a loopback request directly: no environment proxies and no redirects."""
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirectHandler())
+    return opener.open(request, timeout=timeout)
+
+
 class LlamaCppAdapter:
     """OpenAI-compatible /v1/chat/completions client for a loopback llama.cpp server."""
 
@@ -142,7 +153,7 @@ class LlamaCppAdapter:
             method="POST",
         )
         try:
-            with urllib.request.urlopen(request, timeout=self.config.timeout_seconds) as response:
+            with _open_loopback(request, self.config.timeout_seconds) as response:
                 status = response.status
                 raw = response.read()
         except urllib.error.HTTPError as exc:

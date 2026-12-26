@@ -1,7 +1,7 @@
 # Next-agent task — continue from PsychBench v0.3.0 + offline pipeline additions
 
-**Current commit:** `e868b4a` on `main` plus uncommitted A.2/A.3 additions (generation-time ontology validation and profile-dimension effects)
-**Test result:** 135 passed, 1 skipped (optional real-server integration)
+**Baseline:** the audit-fix commit on `fix/audit-findings` (see `CHANGELOG.md`, Unreleased)
+**Test result:** 168 passed, 1 skipped (optional real-server integration)
 **Schema check:** 20 JSON schemas valid; 9 YAML files parsed; local-only config enforced
 
 ## Read first
@@ -36,13 +36,13 @@ Generate a new run path (never reuse an existing run):
 1. **Verify/harden existing foundation** — tests pass; confirm no regressions from migration 5 / new modules (DONE)
 2. **Wire ontology validation into generator output** (Milestone A.2) — DONE: `validate_generated_data_against_ontologies()` runs before publishing; negative/positive tests added
 3. **Complete profile-dimension effects** (Milestone A.3) — DONE: salience realization probability, self-appraisal, ambivalence, disclosure suppression/hedging and response-style realization implemented probabilistically with full declared effect specs; private `profile_realization` traced in intent records
-4. **Complete stratified sampling and counterfactual families** (Milestones A.5–A.6, next) — pre-registered quota coverage, counterfactual families, longitudinal independence
+4. **Complete counterfactual families** (Milestones A.5–A.6, next) — marginal quota sampling and coverage reports are DONE; counterfactual-family generation (configuration is validated but nothing is generated) and longitudinal independence remain
 5. **Complete metadata condition auditing** (Milestone A.7) — canonical metadata, perturbation distributions, metadata-only/shuffled controls
-6. **Complete grouped split strategies** (Milestone B.1) — person/scenario/template/generator grouping implemented; counterfactual-family grouping and oversized-component reporting remain
+6. **Complete grouped split strategies** (Milestone B.1) — person/scenario/template/generator grouping implemented without text overlap; cases spanning partitions are listed as excluded; counterfactual-family grouping remains
 7. **Harden leakage audit** (Milestone B.2) — positive/negative fixtures, near-duplicate/split checks, warnings must not report success, machine-readable report
 8. **Expand `reliability-report` CLI** (Milestone C.5) — CLI currently only reports percent_agreement/fleiss/cohen
 9. **Expand Score A evaluator metrics** (Milestone D.4) — remaining attribution/negation/temporal accuracy, false-positive burden, slice metrics
-10. **Committing/pushing note:** A.2/A.3 changes are uncommitted; no GitHub credentials are available, so pushes must be resolved separately when authorized.
+10. **CI:** `.github/workflows/tests.yml` runs the tests and repository checks on every push and pull request.
 
 ## Constraints (binding)
 

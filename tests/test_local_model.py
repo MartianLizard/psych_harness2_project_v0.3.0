@@ -53,7 +53,7 @@ def test_valid_mock_response_is_parsed_and_validated(monkeypatch):
         def read(self):
             return json.dumps({"choices": [{"message": {"content": '{"claims": [], "abstained": true}'}, "finish_reason": "stop"}]}).encode()
 
-    monkeypatch.setattr("urllib.request.urlopen", lambda *args, **kwargs: Response())
+    monkeypatch.setattr("psychbench.local_model._open_loopback", lambda *args, **kwargs: Response())
     result = adapter.annotate({"task_id": "task_" + "a" * 32, "texts": []}, "Annotate only visible text", _schema())
     assert result["output"]["abstained"] is True
     assert result["inference"]["model_id"] == "test"
@@ -70,7 +70,7 @@ def test_invalid_json_is_explicit(monkeypatch):
         def read(self):
             return json.dumps({"choices": [{"message": {"content": "not json"}, "finish_reason": "stop"}]}).encode()
 
-    monkeypatch.setattr("urllib.request.urlopen", lambda *args, **kwargs: Response())
+    monkeypatch.setattr("psychbench.local_model._open_loopback", lambda *args, **kwargs: Response())
     with pytest.raises(InvalidJSONError):
         adapter.annotate({}, "Annotate", _schema())
 
@@ -86,7 +86,7 @@ def test_schema_failure_is_explicit(monkeypatch):
         def read(self):
             return json.dumps({"choices": [{"message": {"content": '{"claims": "wrong"}'}, "finish_reason": "stop"}]}).encode()
 
-    monkeypatch.setattr("urllib.request.urlopen", lambda *args, **kwargs: Response())
+    monkeypatch.setattr("psychbench.local_model._open_loopback", lambda *args, **kwargs: Response())
     with pytest.raises(SchemaValidationError):
         adapter.annotate({}, "Annotate", _schema())
 
@@ -102,6 +102,6 @@ def test_incomplete_generation_is_explicit(monkeypatch):
         def read(self):
             return json.dumps({"choices": [{"message": {"content": '{"claims": []}'}, "finish_reason": "length"}]}).encode()
 
-    monkeypatch.setattr("urllib.request.urlopen", lambda *args, **kwargs: Response())
+    monkeypatch.setattr("psychbench.local_model._open_loopback", lambda *args, **kwargs: Response())
     with pytest.raises(IncompleteGenerationError):
         adapter.annotate({}, "Annotate", _schema())

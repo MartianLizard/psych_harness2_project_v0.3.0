@@ -255,24 +255,44 @@ def strict_evaluation(predicted: Sequence[dict[str, Any]], reference: Sequence[d
     }
 
 
+def _opposite_polarity(predicted: dict[str, Any], reference: dict[str, Any]) -> bool:
+    return {canonical_claim(predicted)["polarity"], canonical_claim(reference)["polarity"]} == {"positive", "negative"}
+
+
 def hybrid_evaluation(predicted: Sequence[dict[str, Any]], reference: Sequence[dict[str, Any]], *, threshold: float = 0.75, embedding_adapter: LocalEmbeddingAdapter | None = None, embedding_model_id: str = "local-fixture", embedding_model_revision: str = "1") -> dict[str, Any]:
     strict = strict_evaluation(predicted, reference)
     adapter = embedding_adapter or DeterministicHashEmbeddingAdapter()
     retrieval = embedding_candidate_matrix(predicted, reference, adapter, embedding_model_id, embedding_model_revision, threshold)
-    bipartite = maximum_weight_matching(retrieval["matrix"], len(predicted), len(reference))
-    semantic_matches = len(bipartite["matches"])
-    precision = semantic_matches / len(predicted) if predicted else 0.0
-    recall = semantic_matches / len(reference) if reference else 0.0
-    f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
+
+    def score(matrix: Sequence[Sequence[dict[str, Any]]]) -> dict[str, Any]:
+        matching = maximum_weight_matching(matrix, len(predicted), len(reference))
+        count = len(matching["matches"])
+        precision = count / len(predicted) if predicted else 0.0
+        recall = count / len(reference) if reference else 0.0
+        f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
+        return {"precision": precision, "recall": recall, "f1": f1, "bipartite": matching}
+
+    # Embeddings barely separate a claim from its negation, so the hybrid view
+    # removes explicitly opposite pairs before matching.
+    compatible = [
+        [
+            candidate for candidate in row
+            if not _opposite_polarity(predicted[index], reference[candidate["reference_index"]])
+        ]
+        for index, row in enumerate(retrieval["matrix"])
+    ]
+    semantic = score(retrieval["matrix"])
+    hybrid = score(compatible)
     return {
         "strict": strict,
-        "semantic": {"precision": precision, "recall": recall, "f1": f1, "candidate_retrieval": retrieval, "bipartite": bipartite},
+        "semantic": {**semantic, "candidate_retrieval": retrieval},
         "hybrid": {
-            "precision": precision,
-            "recall": recall,
-            "f1": f1,
-            "matches": bipartite["matches"],
-            "unmatched_predictions": bipartite["unmatched_predictions"],
-            "unmatched_references": bipartite["unmatched_references"],
+            "precision": hybrid["precision"],
+            "recall": hybrid["recall"],
+            "f1": hybrid["f1"],
+            "matches": hybrid["bipartite"]["matches"],
+            "unmatched_predictions": hybrid["bipartite"]["unmatched_predictions"],
+            "unmatched_references": hybrid["bipartite"]["unmatched_references"],
+            "excluded_opposite_polarity_pairs": retrieval["candidate_count"] - sum(len(row) for row in compatible),
         },
     }

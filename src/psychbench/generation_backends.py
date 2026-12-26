@@ -13,6 +13,7 @@ from typing import Any
 
 from .generator import (
     AMBIVALENCE_REALIZATION_PROBABILITY,
+    BACKEND_FAMILIES,
     COMPETING_CONCERN_REALIZATION_PROBABILITY,
     DISCLOSURE_HEDGE_PROBABILITIES,
     DISCLOSURE_SUPPRESSION_PROBABILITIES,
@@ -24,8 +25,8 @@ from .generator import (
     _rng,
 )
 
-CURATED_VERSION = "curated-deterministic-0.4.0"
-STRUCTURAL_VERSION = "structural-deterministic-0.4.0"
+CURATED_VERSION = BACKEND_FAMILIES["curated"]
+STRUCTURAL_VERSION = BACKEND_FAMILIES["structural"]
 
 
 @dataclass(frozen=True)
@@ -49,18 +50,72 @@ GENERATION_STAGES = (
 )
 
 
-_CURATED_SEEDS = (
-    ("feedback", "A colleague asked for feedback: “Your notes helped,” they said. I thought they might only be trying to be kind.", "work"),
-    ("silence", "We have not exchanged messages for a week. I may be excluded, or they may simply be busy.", "relationship"),
-    ("change", "The schedule changed again. I am making a new plan rather than assuming the reason.", "daily_life"),
-    ("decision", "The proposal was divided: one choice felt fair, while another protected people with less power.", "social"),
-)
-
+# Fixture sentences keyed by expressed theme. They are not human-reviewed.
+_CURATED_SEEDS = {
+    "rejection": (
+        ("silence", "We have not exchanged messages for a week. They may not want me around, or they may simply be busy.", "relationship"),
+        ("invitation", "I heard about the get-together afterwards. Nobody had mentioned it to me.", "social"),
+    ),
+    "failure": (
+        ("missed_target", "The result fell short of what I had promised. I keep going back over the step I got wrong.", "work"),
+        ("second_try", "This was my second try and it still did not work out. I am not sure a third would go better.", "daily_life"),
+    ),
+    "uncertainty": (
+        ("pending_answer", "There is still no answer, and I cannot tell which way it will go.", "daily_life"),
+        ("mixed_signals", "I have heard two versions of the plan. I do not know which one to prepare for.", "work"),
+    ),
+    "loss_of_control": (
+        ("change", "The schedule changed again without anyone asking me. I can only react to it.", "daily_life"),
+        ("decided_elsewhere", "It was all settled before I got there. Nothing I said would have altered it.", "social"),
+    ),
+    "fairness": (
+        ("decision", "Two people did the same work and only one was thanked. That does not sit right with me.", "social"),
+        ("uneven_rules", "The rule was applied to me and not to the others. I would like to hear the reason.", "work"),
+    ),
+    "belonging": (
+        ("inside_joke", "They all laughed at something from last year. I smiled along without knowing the story.", "social"),
+        ("new_group", "Everyone here has known each other for ages. I am still looking for my place among them.", "relationship"),
+    ),
+    "competence": (
+        ("feedback", "A colleague said my notes helped. I wondered whether they had noticed how long they took me.", "work"),
+        ("comparison", "The others picked it up quickly. I needed the instructions three times.", "work"),
+    ),
+    "safety": (
+        ("precaution", "I checked the route twice before leaving and told someone when I would be back.", "daily_life"),
+        ("risk_check", "Before I agree, I want to know what could go wrong and who would help.", "daily_life"),
+    ),
+    "none": (
+        ("errand", "I picked up the parcel on the way home and put it on the table.", "daily_life"),
+        ("handover", "The handover took ten minutes. The files are in the shared folder.", "work"),
+    ),
+}
 
 _STRUCTURAL_PARTS = (
     ("ANALYSIS", "Current constraint:", "Next test:"),
     ("OBSERVER", "What was heard:", "What remains unclear:"),
 )
+
+# Natural-language cues only: authoring labels must never appear in visible text.
+_STRUCTURAL_THEME_CUES = {
+    "rejection": ("no reply to the last two messages, and a sense of not being wanted there.", "ask whether the silence was meant that way."),
+    "failure": ("the attempt did not work, and the mistake keeps coming back to mind.", "look at which step went wrong."),
+    "uncertainty": ("several outcomes are still open and nobody has confirmed one.", "find out when an answer is due."),
+    "loss_of_control": ("the plan was changed by others and there was no say in it.", "list what can still be decided."),
+    "fairness": ("the same rule was applied differently to two people.", "ask how the choice was made."),
+    "belonging": ("the others already knew each other and talked among themselves.", "see whether joining in changes that."),
+    "competence": ("the task took longer than it took everyone else.", "check which part needs more practice."),
+    "safety": ("the possible risks were not explained beforehand.", "ask what happens if something goes wrong."),
+    "none": ("the meeting started at ten and the file was sent afterwards.", "file the notes."),
+}
+_STRUCTURAL_STATE_CUES = {
+    "calm": "There is no rush about it.",
+    "anxious": "It is hard to stop thinking about it.",
+    "frustrated": "This has become tiresome.",
+    "sad": "The day felt heavy afterwards.",
+    "hopeful": "It could still turn out well.",
+    "mixed": "One moment it seems fine, the next it does not.",
+}
+_STRUCTURAL_EMPHASIS = "This point came up more than once."
 
 
 def derive_stage_seed(master_seed: int, stage_id: str, stable_entity_id: str) -> int:
@@ -78,7 +133,7 @@ def curated_text_family(
     expressed_theme: str | None = None,
     state: str | None = None,
 ) -> dict[str, Any]:
-    """Human-authored seed constraints with deterministic family selection."""
+    """Select a fixture passage for the expressed theme; sampled state is not rendered."""
     entity = f"person-{person_index}:text-{text_index}"
     rng = random.Random(derive_stage_seed(master_seed, "curated_text_generation", entity))
     modifiers = _profile_language_modifiers(profile["dimensions"], rng)
@@ -87,15 +142,16 @@ def curated_text_family(
         text = "A few things happened recently, and I am still deciding what to make of them."
         domain = "daily_life"
     else:
-        seed_index = rng.randrange(len(_CURATED_SEEDS))
-        scenario_id, text, domain = _CURATED_SEEDS[seed_index]
+        theme = expressed_theme if expressed_theme is not None else profile["dimensions"]["concern_theme"]
+        scenario_id, text, domain = rng.choice(_CURATED_SEEDS[theme])
+    modifiers["state_applied"] = False
     for phrase in _modifier_phrases(modifiers):
         text += " " + phrase
     return {
         "text": text,
         "scenario_id": f"curated_{scenario_id}" if not scenario_id.startswith("curated_") else scenario_id,
         "domain": domain,
-        "template_family_id": "human_authored_seed_v1",
+        "template_family_id": "curated_seed_v2",
         "generator_id": CURATED_VERSION,
         "profile_realization": modifiers,
     }
@@ -119,22 +175,35 @@ def structural_text_family(
     theme_value = (
         expressed_theme if expressed_theme is not None else profile["dimensions"]["concern_theme"]
     )
-    if modifiers["profile_disclosure"]["suppressed_theme_content"]:
-        text = f"{label}: {observed} {next_step} Review the available facts before drawing a conclusion."
+    suppressed = modifiers["profile_disclosure"]["suppressed_theme_content"]
+    salience = profile["dimensions"]["concern_salience"]
+    emphasis_p = SALIENCE_FRAMING_PROBABILITIES[salience]
+    emphasized = (not suppressed) and theme_value != "none" and rng.random() < emphasis_p
+    state_cue = None if suppressed else _STRUCTURAL_STATE_CUES.get(state_value)
+    modifiers["concern_salience"] = {
+        "value": salience,
+        "context_framing_realized": emphasized,
+        "context_framing_probability": emphasis_p,
+    }
+    modifiers["state_applied"] = state_cue is not None
+    if suppressed:
+        text = f"{label}: {observed} nothing specific. {next_step} review the available facts before drawing a conclusion."
     else:
-        salience = profile["dimensions"]["concern_salience"]
-        text = (
-            f"{label}: {observed} The situation prompted a state of {state_value}. "
-            f"{next_step} Consider whether {theme_value} is supported by this account. "
-            f"Salience marker: {salience}."
-        )
+        observation, follow_up = _STRUCTURAL_THEME_CUES[theme_value]
+        parts = [f"{label}: {observed} {observation}"]
+        if emphasized:
+            parts.append(_STRUCTURAL_EMPHASIS)
+        if state_cue:
+            parts.append(state_cue)
+        parts.append(f"{next_step} {follow_up}")
+        text = " ".join(parts)
     for phrase in _modifier_phrases(modifiers):
         text += " " + phrase
     return {
         "text": text,
         "scenario_id": "structural_review",
         "domain": "daily_life",
-        "template_family_id": "structured_note_v1",
+        "template_family_id": "structured_note_v2",
         "generator_id": STRUCTURAL_VERSION,
         "profile_realization": modifiers,
     }
@@ -154,7 +223,7 @@ def declared_profile_effects() -> dict[str, dict[str, Any]]:
             ),
             "observable_manifestations": [
                 "theme-specific sentence pool in smoke text",
-                "theme keyword in structural fixture; curated seed selection remains human-authored",
+                "theme-specific passage in curated text and theme-specific cue in structural text",
             ],
             "non_realization": "Text uses a different eligible theme or neutral content; private intent records realized=false.",
             "eligible_text_labels": ["concern_themes"],
@@ -196,7 +265,7 @@ def declared_profile_effects() -> dict[str, dict[str, Any]]:
             "construct": "Authoring control for topic prominence, not an observed intensity measure.",
             "effect": (
                 "Sets theme realization probability; smoke additionally varies scenario-context framing; "
-                "structural states a salience marker when disclosure is not suppressed."
+                "structural may add one emphasis sentence with the same probability."
             ),
             "realization": (
                 "theme realization low "
@@ -210,7 +279,7 @@ def declared_profile_effects() -> dict[str, dict[str, Any]]:
             "observable_manifestations": [
                 "theme sentence present or absent",
                 "scenario framing prefix in smoke",
-                "structural salience marker",
+                "emphasis sentence in structural",
             ],
             "non_realization": "Non-realized themes may produce neutral or alternate-theme text; framing may be absent.",
             "eligible_text_labels": [],
@@ -221,10 +290,10 @@ def declared_profile_effects() -> dict[str, dict[str, Any]]:
             "construct": "Short-term state prior, not a stable trait.",
             "effect": (
                 "First text uses the profile state; later texts sample a state; smoke adds a state-dependent suffix "
-                "and structural names the state."
+                "and structural adds a state cue; curated does not render state."
             ),
             "realization": "text_index dependent; deterministic suffix when the sampled state is in the suffix set",
-            "observable_manifestations": ["state-specific suffix in smoke", "state label in structural fixture"],
+            "observable_manifestations": ["state-specific suffix in smoke", "state cue in structural"],
             "non_realization": "Neutral state yields no smoke suffix; private intent records the sampled state.",
             "eligible_text_labels": ["expressed_affect"],
             "confounds": ["text position", "scenario", "sampling stream"],

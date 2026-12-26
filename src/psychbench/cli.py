@@ -416,12 +416,26 @@ def main() -> None:
             print(json.dumps({"status": "submitted", "assignment_id": args.assignment_id, "annotation_id": annotation_id}, indent=2))
         elif args.annotate_cmd == "validate":
             submission = json.loads(Path(args.submission).read_text(encoding="utf-8"))
+            raw = submission.get("raw_submission", submission) if isinstance(submission, dict) else None
+            if not isinstance(raw, dict) or not isinstance(raw.get("claims"), list):
+                raise ValueError("Submission must contain a claims array")
+            if raw is submission:
+                from jsonschema import Draft202012Validator
+                schema_path = Path(__file__).resolve().parents[2] / "schemas" / "human_annotation_submission.schema.json"
+                Draft202012Validator(json.loads(schema_path.read_text(encoding="utf-8"))).validate(submission)
             if args.task:
-                task = json.loads(Path(args.task).read_text(encoding="utf-8"))
-                raw = submission.get("raw_submission", submission)
                 from .pipeline import validate_annotation_for_task
-                validate_annotation_for_task({"task_id": task["task_id"], "texts": task["texts"]} if "track" not in raw else raw, task)
-            print(json.dumps({"status": "valid", "schema_version": submission.get("schema_version", "1.0")}, indent=2))
+                task = json.loads(Path(args.task).read_text(encoding="utf-8"))
+                validate_annotation_for_task({
+                    "task_id": submission.get("task_id"),
+                    "track": raw.get("track") or submission.get("target") or "text_grounded",
+                    "claims": raw["claims"],
+                }, task)
+            print(json.dumps({
+                "status": "valid",
+                "evidence_checked": bool(args.task),
+                "schema_version": submission.get("schema_version", "1.0"),
+            }, indent=2))
         elif args.annotate_cmd == "status":
             with AnnotationDatabase(args.database) as db:
                 report = db.status(args.task_id)
@@ -545,7 +559,11 @@ def main() -> None:
         # Krippendorff alpha (nominal and ordinal)
         categories = payload.get("categories")
         report["krippendorff_alpha_nominal"] = krippendorff_alpha(matrix, level="nominal")
-        report["krippendorff_alpha_ordinal"] = krippendorff_alpha(matrix, level="ordinal", categories=categories)
+        # Ordinal alpha needs a declared category order; an alphabetical guess would mislead.
+        report["krippendorff_alpha_ordinal"] = (
+            krippendorff_alpha(matrix, level="ordinal", categories=categories)
+            if categories and len(categories) >= 2 else None
+        )
         # Weighted Cohen kappa (requires categories)
         if categories and len(matrix) and len(matrix[0]) == 2:
             report["weighted_cohen_kappa"] = weighted_cohen_kappa(

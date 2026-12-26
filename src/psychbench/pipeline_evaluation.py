@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from typing import Iterable, Any
 
+from .evaluator import _unique_spans, span_metrics
+
 
 def claim_precision_recall(predicted: Iterable[dict[str, Any]], reference: Iterable[dict[str, Any]]) -> dict[str, float]:
     predicted = list(predicted)
@@ -41,18 +43,18 @@ def span_iou(candidate: dict[str, Any], reference: dict[str, Any]) -> float:
 
 
 def evidence_metrics(predicted_claims: Iterable[dict[str, Any]], reference_claims: Iterable[dict[str, Any]]) -> dict[str, float]:
-    predicted_spans = [span for claim in predicted_claims for span in claim.get("evidence_spans", [])]
-    reference_spans = [span for claim in reference_claims for span in claim.get("evidence_spans", [])]
-    exact = sum(1 for candidate in predicted_spans if any(candidate["text_id"] == ref["text_id"] and candidate["start"] == ref["start"] and candidate["end"] == ref["end"] for ref in reference_spans))
+    predicted_claims, reference_claims = list(predicted_claims), list(reference_claims)
+    predicted_spans = _unique_spans(predicted_claims)
+    reference_spans = _unique_spans(reference_claims)
+    metrics = span_metrics(predicted_claims, reference_claims)
     matched_overlap = sum(1 for candidate in predicted_spans if any(span_iou(candidate, ref) > 0 for ref in reference_spans))
     ious = [max((span_iou(candidate, ref) for ref in reference_spans), default=0.0) for candidate in predicted_spans]
-    precision_exact = exact / len(predicted_spans) if predicted_spans else 0.0
-    recall_exact = exact / len(reference_spans) if reference_spans else 0.0
     return {
-        "exact_precision": precision_exact,
-        "exact_recall": recall_exact,
-        "exact_f1": 2 * precision_exact * recall_exact / (precision_exact + recall_exact) if precision_exact + recall_exact else 0.0,
-        "overlap_precision": matched_overlap / len(predicted_spans) if predicted_spans else 0.0,
+        "exact_precision": metrics["strict_span_precision"],
+        "exact_recall": metrics["strict_span_recall"],
+        "exact_f1": metrics["strict_span_f1"],
+        "overlap_precision": metrics["relaxed_span_precision"],
+        "overlap_recall": metrics["relaxed_span_recall"],
         "mean_max_iou": sum(ious) / len(ious) if ious else 0.0,
         "unsupported_evidence_count": len(predicted_spans) - matched_overlap,
     }
@@ -94,6 +96,11 @@ def attribution_accuracy(predicted: Iterable[dict[str, Any]], reference: Iterabl
     return {"accuracy": correct / total if total else 0.0, "items": total, "errors": errors}
 
 
+def _is_negated(claim: dict[str, Any]) -> bool:
+    """Negation is recorded in ``polarity`` by predictions and in ``modality`` by older records."""
+    return claim.get("polarity") == "negative" or claim.get("modality") in {"negative", "negated"}
+
+
 def negation_and_temporal_accuracy(predicted: Iterable[dict[str, Any]], reference: Iterable[dict[str, Any]]) -> dict[str, Any]:
     predicted = list(predicted)
     reference = list(reference)
@@ -104,23 +111,21 @@ def negation_and_temporal_accuracy(predicted: Iterable[dict[str, Any]], referenc
     temporal_correct = 0
     negation_items = 0
     temporal_items = 0
-    negation_errors: dict[str, int] = {"affirmative_as_negated": 0, "negated_as_affirmative": 0, "scope_error": 0}
+    negation_errors: dict[str, int] = {"affirmative_as_negated": 0, "negated_as_affirmative": 0}
     temporal_errors: dict[str, int] = {"current_past": 0, "past_future": 0, "scope_error": 0}
     for key in matched:
         candidate = predicted_by_key[key]
         truth = reference_by_key[key]
-        candidate_modality = candidate.get("modality")
-        truth_modality = truth.get("modality")
-        if truth_modality in {"negative", "negated"} or candidate_modality in {"negative", "negated"}:
+        candidate_negated = _is_negated(candidate)
+        truth_negated = _is_negated(truth)
+        if truth_negated or candidate_negated:
             negation_items += 1
-            if candidate_modality == truth_modality:
+            if candidate_negated == truth_negated:
                 negation_correct += 1
-            elif candidate_modality in {"negative", "negated"}:
-                negation_errors["negated_as_affirmative"] += 1
-            elif truth_modality in {"negative", "negated"}:
+            elif candidate_negated:
                 negation_errors["affirmative_as_negated"] += 1
             else:
-                negation_errors["scope_error"] += 1
+                negation_errors["negated_as_affirmative"] += 1
         candidate_time = candidate.get("temporal_scope")
         truth_time = truth.get("temporal_scope")
         if candidate_time is not None or truth_time is not None:

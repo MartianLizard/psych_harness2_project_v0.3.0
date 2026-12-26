@@ -295,6 +295,12 @@ def query_counterfactual_family(run_dir: str | Path, family_id: str) -> dict[str
     oracle_path = Path(run_dir) / "oracle" / "oracle.sqlite"
     with sqlite3.connect(f"file:{oracle_path}?mode=ro", uri=True) as db:
         db.row_factory = sqlite3.Row
+        if db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='counterfactual_families'"
+        ).fetchone() is None:
+            raise ValueError(
+                "This run has no counterfactual families; their generation is not implemented yet"
+            )
         family = db.execute(
             "SELECT * FROM counterfactual_families WHERE family_id=?", (family_id,)
         ).fetchone()

@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+Results and generated texts change; do not compare them with earlier runs.
+- Added the missing `sampling.py` module; a clean checkout previously failed on import.
+- Score A (`score-a-offline-1.1`): PR-AUC is now average precision, and span recall counts unique reference spans, so neither can exceed 1.
+- Grouped splits (`1.1`): no text appears in two partitions. Cases spanning partitions are listed in `excluded_case_families`; the validator now detects shared texts and missing groups.
+- Structural backend no longer writes profile labels into visible text, and curated text follows the expressed theme. Neither fixture is human-reviewed. Runs record the backend that produced them.
+- Leakage audit detects authoring labels in text and forbidden fields at any depth.
+- Local model requests ignore proxy settings and redirects.
+- A diagnosis disclaimer no longer hides a diagnosis in the same claim.
+- Hybrid matching excludes explicitly opposite polarity; negation accuracy reads `polarity`.
+- The deterministic annotation verifier and `annotate validate` now check evidence quotes.
+- Krippendorff alpha handles missing ratings; `reliability-report` accepts unanimous ratings and reports ordinal alpha only when `categories` gives the order.
+- Added `python -m psychbench` and a GitHub Actions test workflow.
+
 ## 0.3.0 — 2026-12-25
 - Generation now writes a new immutable run using temporary staging and atomic publication; existing output paths are never overwritten.
 - Replaced candidate-visible case records with a strict candidate task envelope and field whitelist.

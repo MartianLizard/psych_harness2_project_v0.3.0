@@ -7,8 +7,8 @@
 
 ## Current verified baseline
 
-- **Commit:** `e868b4a` on `main` plus uncommitted A.2/A.3 additions (person/interaction/case graph, held-out calibration, local embeddings, human assignment workflow, generation backends wired, generation-time ontology validation, profile-dimension effects, grouped splits partially completed, leakage audit extended, Score A metrics expanded)
-- **Tests:** 135 passed, 1 skipped (optional real-server integration, no server configured)
+- **Baseline:** the audit-fix commit on `fix/audit-findings` (see `CHANGELOG.md`, Unreleased)
+- **Tests:** 168 passed, 1 skipped (optional real-server integration, no server configured)
 - **Schemas:** 20 valid JSON schemas; 9 YAML files parsed; local-only config enforced
 - **Database:** SQLite migrations 1–5 (migration 5 adds people, provenance, cases, interactions, participants, roles, context, reports, relationship assertions)
 - **Existing CLI:** generate, validate, smoke-test, score-a, annotate (full workflow), reliability-report, calibration-report/fit/status, pipeline-evaluate, local-model-test, verify, claim-evaluate, freeze-predictions
@@ -43,8 +43,9 @@
 - **Task:** None remaining — backends are wired; smoke remains default.
 - **Test:** Curated and structural families are deterministic and distinct (pattern from `test_generation_backends.py`).
 
-### A.5 Sampling design (not implemented)
-- **Task:** Constrained stratified sampling with pre-registered coverage for neutral/no-salient-target, single/competing concerns, low/medium/high salience, response styles, ambivalence, state/profile contrasts, disclosure levels, non-identifiable text, scenario/source-context categories.
+### A.5 Sampling design (partially implemented)
+- `sampling.py` allocates exact marginal quotas for profile and text axes and stores a private coverage report. Counterfactual families are validated in configuration but not generated.
+- **Task:** Extend constrained stratified sampling with pre-registered coverage for neutral/no-salient-target, single/competing concerns, low/medium/high salience, response styles, ambivalence, state/profile contrasts, disclosure levels, non-identifiable text, scenario/source-context categories.
 - **Task:** Counterfactual families: same profile/different wording; different profiles/similar wording; same text/different profile; same scenario/different profile; same profile/different state.
 - **Task:** Record quotas and sampling probabilities privately as versioned config values; report realized coverage.
 

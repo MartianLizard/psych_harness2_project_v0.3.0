@@ -13,13 +13,8 @@ from pathlib import Path
 from typing import Sequence
 from urllib.parse import urlparse
 
-from .local_model import ConnectionFailureError, InvalidResponseError, TimeoutFailureError
+from .local_model import ConnectionFailureError, InvalidResponseError, TimeoutFailureError, _open_loopback
 from .semantic_matching import LocalEmbeddingAdapter
-
-
-class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
 
 
 @dataclass(frozen=True)
@@ -80,8 +75,7 @@ class LocalOpenAIEmbeddingAdapter(LocalEmbeddingAdapter):
             method="POST",
         )
         try:
-            opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirectHandler())
-            with opener.open(request, timeout=self.config.timeout_seconds) as response:
+            with _open_loopback(request, self.config.timeout_seconds) as response:
                 if getattr(response, "status", 200) != 200:
                     raise ConnectionFailureError(f"Local embedding endpoint returned HTTP {response.status}")
                 raw = response.read()

@@ -133,31 +133,26 @@ def krippendorff_alpha(ratings: Sequence[Sequence[str | None]], *, level: str = 
     if level == "ordinal" and len(categories) < 2:
         raise ValueError("ordinal Krippendorff alpha requires at least two categories")
 
-    observed = 0.0
-    pairs = 0
-    for row in ratings:
-        values_row = [value for value in row if value is not None]
-        for index, a in enumerate(values_row):
-            for b in values_row[index + 1:]:
-                difference = _nominal_difference(a, b) if level == "nominal" else _ordinal_difference(a, b, categories)
-                observed += difference
-                pairs += 1
+    def difference(a: str, b: str) -> float:
+        return _nominal_difference(a, b) if level == "nominal" else _ordinal_difference(a, b, categories)
+
+    # Only units with at least two ratings are pairable. Each unit's pairs are
+    # weighted by 1/(ratings - 1), as Krippendorff defines for missing data.
+    units = [[value for value in row if value is not None] for row in ratings]
+    units = [unit for unit in units if len(unit) >= 2]
+    pairs = sum(len(unit) * (len(unit) - 1) // 2 for unit in units)
     if pairs == 0:
         return {"alpha": None, "items": len(ratings), "level": level, "pairs": 0}
-
-    flat = [value for row in ratings for value in row if value is not None]
-    expected = 0.0
-    expected_pairs = 0
-    for index, a in enumerate(flat):
-        for b in flat[index + 1:]:
-            difference = _nominal_difference(a, b) if level == "nominal" else _ordinal_difference(a, b, categories)
-            expected += difference
-            expected_pairs += 1
-    if expected_pairs == 0:
-        return {"alpha": 1.0, "items": len(ratings), "level": level, "pairs": pairs}
-    observed_mean = observed / pairs
-    expected_mean = expected / expected_pairs
-    alpha = 1.0 if expected_mean == 0 else 1.0 - observed_mean / expected_mean
+    totals = Counter(value for unit in units for value in unit)
+    n = sum(totals.values())
+    observed = sum(
+        2 * sum(difference(a, b) for index, a in enumerate(unit) for b in unit[index + 1:]) / (len(unit) - 1)
+        for unit in units
+    ) / n
+    expected = sum(
+        totals[a] * totals[b] * difference(a, b) for a in totals for b in totals if a != b
+    ) / (n * (n - 1))
+    alpha = 1.0 if expected == 0 else 1.0 - observed / expected
     return {"alpha": alpha, "items": len(ratings), "level": level, "pairs": pairs, "categories": list(categories)}
 
 

@@ -75,6 +75,30 @@ def make_person_split(run_dir: str | Path, seed_reference: str = "private-split-
     }
 
 
+_AUTHORING_LABEL_PATTERN = re.compile(
+    r"\bsalience\b|\bprompted a state of\b|\b(?:concern|profile|state|response)[ _](?:theme|disclosure|tendency)\b",
+    re.I,
+)
+
+
+def _nested_keys(value: Any) -> set[str]:
+    if isinstance(value, dict):
+        return set(value).union(*(_nested_keys(item) for item in value.values()))
+    if isinstance(value, list):
+        return set().union(*(_nested_keys(item) for item in value))
+    return set()
+
+
+def _internal_profile_tokens() -> set[str]:
+    """Underscored ontology names and values, which natural text never contains."""
+    path = Path(__file__).resolve().parents[2] / "data" / "profile_ontology.yaml"
+    dimensions = yaml.safe_load(path.read_text(encoding="utf-8"))["dimensions"]
+    tokens = set(dimensions)
+    for definition in dimensions.values():
+        tokens.update(definition["values"] if isinstance(definition, dict) else definition)
+    return {token for token in tokens if isinstance(token, str) and "_" in token}
+
+
 def leakage_audit(run_dir: str | Path) -> dict[str, Any]:
     """Machine-checkable negative audit for the generated candidate export."""
     run = Path(run_dir)
@@ -83,14 +107,16 @@ def leakage_audit(run_dir: str | Path) -> dict[str, Any]:
     text_hashes: dict[str, list[str]] = defaultdict(list)
     task_ids: set[str] = set()
     findings: list[dict[str, Any]] = []
+    internal_tokens = _internal_profile_tokens()
     for path in sorted(tasks_dir.glob("*.json")):
         payload = json.loads(path.read_text(encoding="utf-8"))
         task_id = payload.get("task_id")
         if task_id in task_ids:
             findings.append({"severity": "error", "code": "duplicate_task_id", "detail": task_id})
         task_ids.add(task_id)
+        payload_keys = _nested_keys(payload)
         for key in forbidden:
-            if key in payload:
+            if key in payload_keys:
                 findings.append({"severity": "error", "code": "private_field_in_candidate", "detail": f"{task_id}:{key}"})
         # Opaque ID check: task and text IDs must not reveal canonical or generation info.
         if task_id and not re.match(r"^task_[a-f0-9]{32}$", task_id):
@@ -109,6 +135,15 @@ def leakage_audit(run_dir: str | Path) -> dict[str, Any]:
             if text_id and not re.match(r"^text_[a-f0-9]{32}$", text_id):
                 findings.append({"severity": "error", "code": "non_opaque_text_id", "detail": f"{task_id}:{text_id}"})
             body = text.get("text", "")
+            label = _AUTHORING_LABEL_PATTERN.search(body)
+            leaked_labels = [label.group(0)] if label else []
+            leaked_labels += sorted(token for token in internal_tokens if token in body)
+            for leaked_label in leaked_labels:
+                findings.append({
+                    "severity": "error",
+                    "code": "authoring_label_in_text",
+                    "detail": f"{task_id}:{text_id}:{leaked_label}",
+                })
             for frag in ("I keep wondering whether the silence means", "I made a mistake and keep thinking", "I do not know what will happen"):
                 if frag in body:
                     findings.append({
@@ -126,6 +161,7 @@ def leakage_audit(run_dir: str | Path) -> dict[str, Any]:
         "run_id": json.loads((run / "generation_manifest.json").read_text(encoding="utf-8")).get("run_id"),
         "status": "failure" if any(f["severity"] == "error" for f in findings) else "passed",
         "finding_count": len(findings),
+        "warning_count": sum(f["severity"] == "warning" for f in findings),
         "findings": findings,
     }
 

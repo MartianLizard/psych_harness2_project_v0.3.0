@@ -102,7 +102,7 @@ Condition names and transformation records remain in the private oracle database
 
 ## Current limitations
 
-The bundled generator is deliberately small and template-based. Its synthetic intents are not human gold. Profile salience, self-appraisal, ambivalence and disclosure are not yet fully realized as generation controls. The metadata engine is functional but not validated. Score A/B/C computation, human annotation workflows, grouped split generation, dataset adapters and Harness² execution are not yet implemented. See `IMPLEMENTATION_STATUS.md` and `CODING_AGENT_IMPLEMENTATION_BRIEF.md`.
+The bundled generator is deliberately small and template-based. Its synthetic intents are not human gold. The metadata engine is functional but not validated. An offline Score A fixture evaluator, JSON annotation workflow and grouped splits exist but are not research-validated. Score B/C computation, counterfactual families, dataset adapters and Harness² execution are not yet implemented. See `IMPLEMENTATION_STATUS.md` and `CODING_AGENT_IMPLEMENTATION_BRIEF.md`.
 
 ## Harness² relationship
 

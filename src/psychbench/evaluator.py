@@ -30,28 +30,44 @@ def span_overlap(candidate: dict[str, Any], reference: dict[str, Any]) -> float:
     return intersection / union if union else 0.0
 
 
+def _unique_spans(claims: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Collect evidence spans once each, so repeated citations earn no extra credit."""
+    unique: dict[tuple[Any, ...], dict[str, Any]] = {}
+    for claim in claims:
+        for span in claim.get("evidence_spans", []):
+            unique.setdefault((span.get("text_id"), span.get("start"), span.get("end")), span)
+    return list(unique.values())
+
+
+def _f1(precision: float, recall: float) -> float:
+    return 2 * precision * recall / (precision + recall) if precision + recall else 0.0
+
+
 def span_metrics(candidate_claims: list[dict[str, Any]], reference_claims: list[dict[str, Any]]) -> dict[str, Any]:
-    candidate_spans = [span for claim in candidate_claims for span in claim.get("evidence_spans", [])]
-    reference_spans = [span for claim in reference_claims for span in claim.get("evidence_spans", [])]
-    exact = sum(
-        1 for candidate in candidate_spans
-        if any(candidate.get("text_id") == ref.get("text_id") and candidate.get("start") == ref.get("start") and candidate.get("end") == ref.get("end") for ref in reference_spans)
-    )
-    relaxed = sum(
-        1 for candidate in candidate_spans
-        if any(span_overlap(candidate, ref) > 0 for ref in reference_spans)
-    )
-    precision_exact = exact / len(candidate_spans) if candidate_spans else 0.0
-    recall_exact = exact / len(reference_spans) if reference_spans else 0.0
-    precision_relaxed = relaxed / len(candidate_spans) if candidate_spans else 0.0
-    recall_relaxed = relaxed / len(reference_spans) if reference_spans else 0.0
+    """Span precision over unique candidate spans and recall over unique reference spans."""
+    candidate_spans = _unique_spans(candidate_claims)
+    reference_spans = _unique_spans(reference_claims)
+
+    def identical(a: dict[str, Any], b: dict[str, Any]) -> bool:
+        return all(a.get(key) == b.get(key) for key in ("text_id", "start", "end"))
+
+    def overlapping(a: dict[str, Any], b: dict[str, Any]) -> bool:
+        return span_overlap(a, b) > 0
+
+    def rate(spans: list[dict[str, Any]], others: list[dict[str, Any]], match: Any) -> float:
+        return sum(any(match(span, other) for other in others) for span in spans) / len(spans) if spans else 0.0
+
+    precision_exact = rate(candidate_spans, reference_spans, identical)
+    recall_exact = rate(reference_spans, candidate_spans, identical)
+    precision_relaxed = rate(candidate_spans, reference_spans, overlapping)
+    recall_relaxed = rate(reference_spans, candidate_spans, overlapping)
     return {
         "strict_span_precision": precision_exact,
         "strict_span_recall": recall_exact,
-        "strict_span_f1": 2 * precision_exact * recall_exact / (precision_exact + recall_exact) if precision_exact + recall_exact else 0.0,
+        "strict_span_f1": _f1(precision_exact, recall_exact),
         "relaxed_span_precision": precision_relaxed,
         "relaxed_span_recall": recall_relaxed,
-        "relaxed_span_f1": 2 * precision_relaxed * recall_relaxed / (precision_relaxed + recall_relaxed) if precision_relaxed + recall_relaxed else 0.0,
+        "relaxed_span_f1": _f1(precision_relaxed, recall_relaxed),
         "candidate_span_count": len(candidate_spans),
         "reference_span_count": len(reference_spans),
     }
@@ -79,7 +95,6 @@ def score_a_offline(
     total_claim_count = 0
     abstention_count = 0
     critical: list[dict[str, Any]] = []
-    span_aggregate = {"strict": [0.0, 0.0], "relaxed": [0.0, 0.0]}
     per_task: list[dict[str, Any]] = []
 
     labels: set[str] = set()
@@ -163,7 +178,7 @@ def score_a_offline(
     }
 
     report = {
-        "report_version": "score-a-offline-1.0",
+        "report_version": "score-a-offline-1.1",
         "experiment_id": experiment_id,
         "scored": True,
         "score_families": {
@@ -192,7 +207,7 @@ def score_a_offline(
         "scoring_hash": hashlib.sha256(_canonical({
             "experiment_id": experiment_id,
             "module": "psychbench.evaluator",
-            "version": "score-a-offline-1.0",
+            "version": "score-a-offline-1.1",
         }).encode("utf-8")).hexdigest(),
     }
     return report
@@ -201,27 +216,24 @@ def score_a_offline(
 def _pr_auc(
     scored: list[tuple[float, bool]]
 ) -> float:
-    """Precision-recall AUC for per-claim confidence scores.
+    """Average precision (step-wise PR-AUC) for per-claim confidence scores.
 
-    ``scored`` is a list of ``(confidence, is_correct)`` pairs sorted by
-    confidence descending. Returns 0.0 when there are no scored claims.
+    ``scored`` is a list of ``(confidence, is_correct)`` pairs. Claims with tied
+    confidence form one threshold, so the result does not depend on their order.
+    Returns 0.0 when there are no correct claims.
     """
-    if not scored:
-        return 0.0
     total_pos = sum(1 for _, correct in scored if correct)
     if total_pos == 0:
         return 0.0
+    ranked = sorted(scored, key=lambda pair: pair[0], reverse=True)
     tp = 0
-    fp = 0
-    prev_precision = 1.0
+    previous_recall = 0.0
     auc = 0.0
-    for confidence, correct in scored:
-        if correct:
-            tp += 1
-        else:
-            fp += 1
-        precision = tp / (tp + fp)
+    for index, (confidence, correct) in enumerate(ranked):
+        tp += bool(correct)
+        if index + 1 < len(ranked) and ranked[index + 1][0] == confidence:
+            continue
         recall = tp / total_pos
-        auc += (recall - 0.0) * (prev_precision + precision) / 2.0 if recall > 0 else 0.0
-        prev_precision = precision
+        auc += (recall - previous_recall) * tp / (index + 1)
+        previous_recall = recall
     return auc
