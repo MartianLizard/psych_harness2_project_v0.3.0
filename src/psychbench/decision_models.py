@@ -100,17 +100,22 @@ class DecisionQuestion:
 
 @dataclass(frozen=True)
 class DecisionModelLimits:
-    """Documented model limits. ``max_input_characters`` covers state plus one question."""
+    """Documented model limits.
+
+    ``max_input_characters`` covers the state plus one question.
+    ``max_request_characters`` covers the state plus all questions of a request.
+    """
 
     max_questions: int = 64
     max_options: int = 255
     max_input_characters: int | None = None
+    max_request_characters: int | None = None
 
     def __post_init__(self) -> None:
         if not 1 <= self.max_questions <= MAX_QUESTIONS_PER_REQUEST or self.max_options < 2:
             raise ValueError("Invalid decision model limits")
-        if self.max_input_characters is not None and self.max_input_characters < 1:
-            raise ValueError("max_input_characters must be positive")
+        if any(limit is not None and limit < 1 for limit in (self.max_input_characters, self.max_request_characters)):
+            raise ValueError("Character limits must be positive")
 
 
 def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -218,6 +223,12 @@ class TypedDecisionAdapter(ABC):
     def _check_response(self, response: dict[str, Any]) -> None:
         """Provider-specific response checks."""
 
+    def _fits(self, state: dict[str, Any], questions: list[DecisionQuestion]) -> bool:
+        limit = self.limits.max_request_characters
+        if limit is not None and len(json.dumps([state, [q.payload() for q in questions]], ensure_ascii=False)) > limit:
+            return False
+        return len(self._encode(state, questions)) <= self.max_request_bytes
+
     def _batches(self, state: dict[str, Any], questions: list[DecisionQuestion]) -> list[list[DecisionQuestion]]:
         """Split in question order so equal inputs always give equal requests."""
         limits = self.limits
@@ -231,12 +242,12 @@ class TypedDecisionAdapter(ABC):
                     f"Question {question.question_id!r} with its text has {characters} characters; "
                     f"the model could truncate input above {limits.max_input_characters}"
                 )
-            if len(self._encode(state, [question])) > self.max_request_bytes:
-                raise InputTooLargeError(f"Question {question.question_id!r} exceeds the {self.max_request_bytes} byte request limit")
+            if not self._fits(state, [question]):
+                raise InputTooLargeError(f"Question {question.question_id!r} exceeds the request limit")
             if (
                 batches
                 and len(batches[-1]) < limits.max_questions
-                and len(self._encode(state, [*batches[-1], question])) <= self.max_request_bytes
+                and self._fits(state, [*batches[-1], question])
             ):
                 batches[-1].append(question)
             else:

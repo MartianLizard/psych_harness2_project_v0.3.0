@@ -32,6 +32,8 @@ MODES = ("full", "screen_only")
 NO_SENTENCE = "unsupported"
 MAX_SENTENCES = 254
 
+EPISTEMIC_CATEGORIES = ("observable_behavior", "contextual_interpretation", "inferred_psychological_state")
+
 STATUS_CRITERIA = {
     "denied": "The text says that this is absent or not the case.",
     "hypothetical": "It is only imagined, conditional or a possibility that is being considered.",
@@ -57,10 +59,21 @@ class LabelQuestion:
     question: str
     yes: str
     no: str
+    definition: str
+    epistemic_category: str
+    positive_examples: tuple[str, ...]
+    negative_examples: tuple[str, ...]
+    related: tuple[str, ...]
+    exclusive_with: tuple[str, ...]
 
     @property
     def label_id(self) -> str:
         return f"{self.dimension}.{self.label}"
+
+    @property
+    def parent(self) -> str:
+        """The ontology has two levels: the dimension is the parent."""
+        return self.dimension
 
 
 @dataclass(frozen=True)
@@ -95,16 +108,26 @@ def load_question_set(path: str | Path | None = None, ontology_path: str | Path 
     ontology = yaml.safe_load(Path(ontology_path or ROOT / "data" / "ontology.yaml").read_text(encoding="utf-8"))
     if str(data["ontology_version"]) != str(ontology["version"]):
         raise ValueError("Decision questions were written for a different ontology version")
-    fields = {"dimension", "label", "claim", "question", "yes", "no"}
+    text_fields = {"dimension", "label", "claim", "question", "yes", "no", "definition", "epistemic_category"}
+    list_fields = {"positive_examples", "negative_examples", "related", "exclusive_with"}
     labels = []
     for entry in data["labels"]:
-        if not isinstance(entry, dict) or set(entry) != fields or not all(isinstance(v, str) and v.strip() for v in entry.values()):
-            raise ValueError(f"Each label needs exactly these non-empty text fields: {sorted(fields)}")
+        if not isinstance(entry, dict) or set(entry) != text_fields | list_fields:
+            raise ValueError(f"Each label needs exactly these fields: {sorted(text_fields | list_fields)}")
+        values = [entry[key] for key in text_fields] + [item for key in list_fields for item in entry[key]]
+        if not all(isinstance(entry[key], list) for key in list_fields) or not all(isinstance(v, str) and v.strip() for v in values):
+            raise ValueError("Label fields must hold non-empty texts")
+        if entry["epistemic_category"] not in EPISTEMIC_CATEGORIES:
+            raise ValueError(f"epistemic_category must be one of {EPISTEMIC_CATEGORIES}")
         if entry["label"] not in ontology["dimensions"].get(entry["dimension"], []):
             raise ValueError(f"Label is not in the text ontology: {entry['dimension']}.{entry['label']}")
-        labels.append(LabelQuestion(**entry))
+        labels.append(LabelQuestion(**{key: tuple(value) if key in list_fields else value for key, value in entry.items()}))
     if not labels or len({label.label_id for label in labels}) != len(labels):
         raise ValueError("Labels must be present and unique")
+    known = {label.label_id for label in labels}
+    for label in labels:
+        if not set(label.related) | set(label.exclusive_with) <= known - {label.label_id}:
+            raise ValueError(f"{label.label_id} refers to an unknown label")
     return QuestionSet(
         version=str(data["version"]),
         status=str(data["status"]),
@@ -161,12 +184,48 @@ def decide(screen: float, thresholds: tuple[float, float], located: str | None =
     return "proposed", "stated"
 
 
+def require_single_text(task: Mapping[str, Any]) -> None:
+    if task.get("task_type") != "single_text" or len(task.get("texts", [])) != 1:
+        raise UnsupportedTaskError("The decision pipeline supports only tasks with a single text")
+
+
 def _question_id(label: LabelQuestion) -> str:
     return f"{label.dimension}__{label.label}"
 
 
 def _common(label: LabelQuestion, questions: QuestionSet) -> dict[str, str]:
     return {"question_id": _question_id(label), "label_id": label.label_id, "ontology_version": questions.ontology_version}
+
+
+def build_prediction(task: Mapping[str, Any], questions: QuestionSet, rows: Any) -> dict[str, Any]:
+    """Turn proposed rows into claims with exact quotes, and check them."""
+    rows = {row["label_id"]: row for row in rows}
+    text_id, text = task["texts"][0]["text_id"], task["texts"][0]["text"]
+    claims = []
+    for label in questions.select({key for key, row in rows.items() if row["outcome"] == "proposed"}):
+        row = rows[label.label_id]
+        start, end = row["evidence"]["start"], row["evidence"]["end"]
+        claims.append({
+            "category": label.dimension,
+            "subcategory": label.label,
+            "claim": label.claim,
+            "claim_type": "inferred",
+            "evidence_spans": [{"text_id": text_id, "start": start, "end": end, "quote": text[start:end]}],
+            "confidence": row["screen_score"],
+        })
+    reviews = [row for row in rows.values() if row["outcome"] == "review"]
+    prediction = {
+        "schema_version": "1.0",
+        "task_id": task["task_id"],
+        "claims": claims,
+        "overall_uncertainty": "insufficient_evidence" if not claims else "high" if reviews else "medium",
+        "cannot_conclude": [f"Human review needed for {row['label_id']}: {row['reason']}" for row in reviews],
+    }
+    validate_prediction_for_task(prediction, task)
+    verification = deterministic_verify_annotation(task, {"task_id": task["task_id"], "source": "decision_model", "raw_output": prediction})
+    if verification["validation"]["status"] != "valid":
+        raise ValueError(f"Pipeline produced an invalid claim: {verification['validation']['errors']}")
+    return prediction
 
 
 def run_decision_pipeline(
@@ -180,14 +239,13 @@ def run_decision_pipeline(
     """Decide every label for one text, or raise. Server errors are never a 'no'."""
     if mode not in MODES:
         raise ValueError(f"mode must be one of {MODES}")
-    if task.get("task_type") != "single_text" or len(task.get("texts", [])) != 1:
-        raise UnsupportedTaskError("The decision pipeline supports only tasks with a single text")
+    require_single_text(task)
     labels = questions.labels if labels is None else labels
-    text_id, text = task["texts"][0]["text_id"], task["texts"][0]["text"]
+    text = task["texts"][0]["text"]
     spans = split_sentences(text)
     options = {f"s{index:03d}": span for index, span in enumerate(spans, 1)}
     rows = {
-        label.label_id: {"label_id": label.label_id, "outcome": None, "reason": None, "screen_score": None, "located": None, "status": None}
+        label.label_id: {"label_id": label.label_id, "outcome": None, "reason": None, "screen_score": None, "located": None, "evidence": None, "status": None}
         for label in labels
     }
     rounds: list[dict[str, Any]] = []
@@ -242,6 +300,7 @@ def run_decision_pipeline(
             if row["located"] == NO_SENTENCE:
                 row["outcome"], row["reason"] = decide(row["screen_score"], thresholds, NO_SENTENCE)
             else:
+                row["evidence"] = dict(zip(("start", "end"), options[row["located"]]))
                 remaining.append(label)
         pending = remaining
     if pending:
@@ -260,31 +319,7 @@ def run_decision_pipeline(
             row["status"] = checked[label.label_id]["choice"]
             row["outcome"], row["reason"] = decide(row["screen_score"], thresholds, row["located"], row["status"])
 
-    claims = []
-    for label in labels:
-        row = rows[label.label_id]
-        if row["outcome"] == "proposed":
-            start, end = options[row["located"]]
-            claims.append({
-                "category": label.dimension,
-                "subcategory": label.label,
-                "claim": label.claim,
-                "claim_type": "inferred",
-                "evidence_spans": [{"text_id": text_id, "start": start, "end": end, "quote": text[start:end]}],
-                "confidence": row["screen_score"],
-            })
-    reviews = [row for row in rows.values() if row["outcome"] == "review"]
-    prediction = {
-        "schema_version": "1.0",
-        "task_id": task["task_id"],
-        "claims": claims,
-        "overall_uncertainty": "insufficient_evidence" if not claims else "high" if reviews else "medium",
-        "cannot_conclude": [f"Human review needed for {row['label_id']}: {row['reason']}" for row in reviews],
-    }
-    validate_prediction_for_task(prediction, task)
-    verification = deterministic_verify_annotation(task, {"task_id": task["task_id"], "source": "decision_model", "raw_output": prediction})
-    if verification["validation"]["status"] != "valid":
-        raise ValueError(f"Pipeline produced an invalid claim: {verification['validation']['errors']}")
+    prediction = build_prediction(task, questions, rows.values())
     return {
         "prediction": prediction,
         "labels": list(rows.values()),

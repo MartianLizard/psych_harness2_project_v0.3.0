@@ -26,7 +26,8 @@ TASK = {
     "texts": [{"text_id": "text_" + "b" * 32, "text": "I am worried today."}],
     "visible_metadata": {"domains": ["work"]},
 }
-LOCAL = {"name": "tiny:latest", "model": "tiny:latest", "digest": "abc", "capabilities": ["decision"]}
+LOCAL = {"name": "tiny:latest", "model": "tiny:latest", "digest": "abc", "capabilities": ["decision"],
+         "details": {"quantization_level": "Q4"}}
 
 
 def _good_answer(question):
@@ -56,6 +57,8 @@ class FakeOllama:
         fake = self
 
         class Handler(BaseHTTPRequestHandler):
+            wbufsize = -1  # Headers and body in one packet; otherwise each answer waits about 40 ms.
+
             def _send(self, payload):
                 status, payload = payload if isinstance(payload, tuple) else (200, payload)
                 raw = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
@@ -65,6 +68,7 @@ class FakeOllama:
                 self.send_header("Content-Length", str(len(raw)))
                 self.end_headers()
                 self.wfile.write(raw)
+                self.wfile.flush()
 
             def do_GET(self):
                 self._send({"models": fake.models} if self.path == "/api/tags" else (404, {}))
@@ -113,7 +117,7 @@ def test_all_types_are_returned_in_question_order_with_provenance(ollama):
     assert choice["choice"] == "accept" and choice["option_scores"]["accept"] == 0.8
     assert score["expected_level"] == 0.75 and set(score["level_scores"]) == {"0", "1", "2"}
     assert all(row["calibrated"] is False for row in result["answers"])
-    assert result["model"] == {"provider": "ollama", "model": "tiny:latest", "digest": "abc"}
+    assert result["model"] == {"provider": "ollama", "model": "tiny:latest", "digest": "abc", "quantization": "Q4", "parameter_size": None}
     assert json.loads(result["requests"][0]["raw_response"])["answers"]
 
 

@@ -112,10 +112,13 @@ class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
         return None
 
 
+# Built once: every new opener loads the TLS certificates, about 50 ms per request.
+_LOOPBACK_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirectHandler())
+
+
 def _open_loopback(request: urllib.request.Request, timeout: float) -> Any:
     """Open a loopback request directly: no environment proxies and no redirects."""
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirectHandler())
-    return opener.open(request, timeout=timeout)
+    return _LOOPBACK_OPENER.open(request, timeout=timeout)
 
 
 class LlamaCppAdapter:
