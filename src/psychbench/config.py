@@ -53,6 +53,8 @@ def load_project_config(root: str | Path | None = None) -> ProjectConfig:
     for key in required_false:
         if safety.get(key) is not False:
             raise PermissionError(f"Safety setting {key!r} must be false; refusing to run.")
+    if not isinstance(safety.get("gemini_synthetic_decisions_enabled"), bool):
+        raise PermissionError("Safety setting 'gemini_synthetic_decisions_enabled' must be true or false; refusing to run.")
     if safety.get("intended_use") != "research_only":
         raise PermissionError("Only research_only use is permitted by the approved project configuration.")
 

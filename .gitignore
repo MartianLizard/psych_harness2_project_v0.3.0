@@ -9,3 +9,4 @@ runs/**
 data/generated/**
 !data/generated/.gitkeep
 oracle/private/**
+data/external/**

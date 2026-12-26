@@ -1,0 +1,78 @@
+version: "1"
+status: approximate_unreviewed
+note: >-
+  Approximate mappings written by an AI coding agent, not expert-reviewed. Files are
+  fetched by hand into data/external/<dataset>/ and are never part of the repository.
+  GoEmotions has its own file, goemotions_mapping.yaml.
+datasets:
+  empathetic_dialogues:
+    files: {empatheticdialogues.tar.gz: 56f234d77b7dd1f005fd365bb17769cfe346c3c84295b69bc069c8ccb83be03d}
+    source_labels:
+      [afraid, angry, annoyed, anticipating, anxious, apprehensive, ashamed, caring, confident, content,
+       devastated, disappointed, disgusted, embarrassed, excited, faithful, furious, grateful, guilty, hopeful,
+       impressed, jealous, joyful, lonely, nostalgic, prepared, proud, sad, sentimental, surprised, terrified, trusting]
+    mapping:
+      expressed_affect.calm: [content]
+      expressed_affect.sad: [sad, devastated]
+      expressed_affect.anxious: [anxious, afraid, terrified, apprehensive]
+      expressed_affect.frustrated: [angry, annoyed, furious]
+      expressed_affect.hopeful: [hopeful]
+      concern_themes.belonging: [lonely]
+    limitations:
+      - "Writers were given one feeling and described a situation for it; nobody judged the text."
+      - "One label per text: other feelings may be present but count as absent, so precision looks too low."
+      - "content is only a stand-in for calm, and lonely for belonging."
+  mfrc:
+    files: {final_mfrc_data.csv: f7ad7a41d65d4932e11054065cccfadacecbc84628527aa89bcc14601da7feff}
+    source_labels: [Authority, Care, Equality, Loyalty, Non-Moral, Proportionality, Purity, Thin Morality]
+    mapping:
+      concern_themes.fairness: [Equality, Proportionality]
+    limitations:
+      - "A label counts when at least two raters chose it."
+      - "Raters marked moral views about equality or merit, not a personal concern about being treated unfairly."
+      - "No official split: dev and test are a fixed half each, chosen by a hash of the text."
+  loneliness:
+    files:
+      train_data.csv: ce13fccd1ac263145aa9af09a348f3a2c65fc3c39433506ecf06cd4bd1b7d042
+      validation_data.csv: 14c4d58049065813d0b673bea00592c4de963500b6fc1786af9b61a2110f6e02
+      test_data.csv: 2ce498e45c624e4e247d943fa20247c57d5e2852b3c4ff1ae1b4af9d9dde2174
+    source_labels:
+      [Lack of community or social support, Lack of family contact, Lack of friends, Lack of physical touch,
+       Lack of romantic relationships, Not lonely, Other]
+    mapping:
+      concern_themes.belonging: [Lack of friends, Lack of community or social support, Lack of family contact]
+    limitations:
+      - "Small: 498 posts. Dev is the original training and validation part."
+      - "Sensitive: public posts about loneliness."
+  appraisal_enisear:
+    files: {appraisalEnISEAR.zip: cec767789c6cc9a216fe3046050d58b5dcb78949e7922d7bfa2d4bc1ba0c21f8}
+    source_labels: [not_certain, not_changeable, neither]
+    mapping:
+      concern_themes.uncertainty: [not_certain]
+      concern_themes.loss_of_control: [not_changeable]
+    limitations:
+      - "Weak match: raters judged whether the person was certain about the event and whether anyone could change it, not whether this was a concern."
+      - "A label counts when at least two of three raters agree. No official split: dev and test are a fixed half each."
+  crowd_envent:
+    files: {crowd-enVent2023.zip: 61c22527795669a0556df8d7441d3a7bf13ef8b2266b0433881645e92bf885e6}
+    source_labels: [anger, disgust, fear, guilt, joy, no-emotion, pride, relief, sadness, shame, surprise, trust, boredom, uncontrollable, no_majority]
+    mapping:
+      expressed_affect.calm: [relief]
+      expressed_affect.sad: [sadness]
+      expressed_affect.anxious: [fear]
+      expressed_affect.frustrated: [anger]
+      concern_themes.loss_of_control: [uncontrollable]
+    limitations:
+      - "Emotions: at least three of five readers named the same one. Each reader named only one, so others may be present but count as absent."
+      - "Emotion words are replaced by dots, as the readers saw it."
+      - "Loss of control is a rough match: an unpleasant, important event that the person could hardly influence."
+      - "Real personal events, some of them distressing. No official split: writers are divided into two fixed halves."
+  story_commonsense:
+    files: {storycommonsense_data.zip: 989a8294fee4b825b2761ab0a201a0e316b74a297efe2be467b1ee7490907f72}
+    source_labels: [fear_with_safety_need, other]
+    mapping:
+      concern_themes.safety: [fear_with_safety_need]
+    limitations:
+      - "Rough match: raters saw clear fear in a character, and at least two saw a need for calm or health in the same sentence."
+      - "Invented five-sentence stories, mostly about other people. The label holds for the whole story."
+      - "The dataset page states no licence; for private use only."

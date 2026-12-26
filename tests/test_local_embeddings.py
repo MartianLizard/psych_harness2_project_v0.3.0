@@ -43,7 +43,7 @@ def test_openai_compatible_vectors_are_ordered_and_cached(tmp_path, monkeypatch)
             ]
             return _Response({"data": data})
 
-    monkeypatch.setattr("urllib.request.build_opener", lambda *_: FakeOpener())
+    monkeypatch.setattr("psychbench.local_model._LOOPBACK_OPENER", FakeOpener())
     cache_path = tmp_path / "cache.sqlite"
     config = LocalEmbeddingConfig(
         "http://127.0.0.1:8080", "embed-model", "revision-7", cache_path=cache_path, batch_size=8,
@@ -98,7 +98,7 @@ def test_openai_embedding_response_shape_is_checked(monkeypatch):
         def open(self, request, timeout):
             return _Response({"data": [{"index": 0, "embedding": [0.1]}, {"index": 0, "embedding": [0.2]}]})
 
-    monkeypatch.setattr("urllib.request.build_opener", lambda *_: FakeOpener())
+    monkeypatch.setattr("psychbench.local_model._LOOPBACK_OPENER", FakeOpener())
     adapter = LocalOpenAIEmbeddingAdapter(LocalEmbeddingConfig("http://localhost:8080", "embed-model", "rev-1"))
     with pytest.raises(InvalidResponseError, match="index"):
         adapter.embed(["one", "two"], "embed-model", "rev-1")

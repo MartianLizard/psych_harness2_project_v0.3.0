@@ -1,0 +1,168 @@
+version: "2"
+status: draft
+note: >-
+  Draft wording, definitions and examples written by an AI coding agent, not reviewed by an expert. Questions ask what
+  the text expresses, never what the writer is like. Thresholds are placeholders
+  and have not been fitted to any data.
+ontology_version: "1"
+thresholds:
+  default: {low: 0.2, high: 0.8}
+  # Fitted values go here per exact model, for example "ollama:name:tag".
+  per_model: {}
+labels:
+  - dimension: expressed_affect
+    label: calm
+    claim: The text expresses calm.
+    question: Does the text express calm or being at ease?
+    "yes": The wording conveys calm, ease or relief from tension.
+    "no": No calm is expressed, or the text is only factual or neutral.
+    definition: Expressed ease, composure or relief from tension.
+    epistemic_category: contextual_interpretation
+    positive_examples: ["Everything feels settled now and I can breathe again."]
+    negative_examples: ["The office opens at eight."]
+    related: [expressed_affect.hopeful]
+    exclusive_with: []
+  - dimension: expressed_affect
+    label: anxious
+    claim: The text expresses anxiety or worry.
+    question: Does the text express anxiety, worry, nervousness or fear?
+    "yes": The wording conveys worry, nervousness, fear or dread.
+    "no": No worry or fear is expressed, or it is only a neutral mention of a risk or an open question.
+    definition: Expressed worry, nervousness, fear or dread.
+    epistemic_category: contextual_interpretation
+    positive_examples: ["My stomach is in knots about tomorrow's results."]
+    negative_examples: ["The results come out tomorrow."]
+    related: [concern_themes.uncertainty, concern_themes.safety]
+    exclusive_with: []
+  - dimension: expressed_affect
+    label: frustrated
+    claim: The text expresses frustration or anger.
+    question: Does the text express frustration, annoyance or anger?
+    "yes": The wording conveys frustration, annoyance, irritation or anger.
+    "no": No frustration or anger is expressed, or a problem is only described factually.
+    definition: Expressed annoyance, irritation or anger.
+    epistemic_category: contextual_interpretation
+    positive_examples: ["This is the fifth time the form has crashed and I am fed up."]
+    negative_examples: ["The form crashed again."]
+    related: [concern_themes.fairness, concern_themes.loss_of_control]
+    exclusive_with: []
+  - dimension: expressed_affect
+    label: sad
+    claim: The text expresses sadness.
+    question: Does the text express sadness, grief or feeling down?
+    "yes": The wording conveys sadness, grief, hurt or feeling down.
+    "no": No sadness is expressed, or an unfortunate event is only described factually.
+    definition: Expressed sadness, grief, hurt or feeling down.
+    epistemic_category: contextual_interpretation
+    positive_examples: ["The house feels so empty without her and I keep crying."]
+    negative_examples: ["She moved out in March."]
+    related: [concern_themes.rejection, concern_themes.belonging]
+    exclusive_with: []
+  - dimension: expressed_affect
+    label: hopeful
+    claim: The text expresses hope or optimism.
+    question: Does the text express hope or optimism?
+    "yes": The wording conveys hope or an expectation that something will go well.
+    "no": No hope is expressed, or it is only a neutral plan, a request or politeness.
+    definition: Expressed hope or an expectation that something will go well.
+    epistemic_category: contextual_interpretation
+    positive_examples: ["I really think next year will be better for us."]
+    negative_examples: ["We will meet again next year."]
+    related: [expressed_affect.calm]
+    exclusive_with: []
+  - dimension: concern_themes
+    label: rejection
+    claim: The text expresses a concern about being rejected or left out.
+    question: Does the text express a concern about being rejected, unwanted or excluded by others?
+    "yes": Being rejected, unwanted, ignored or excluded is presented as a concern.
+    "no": No such concern is expressed, or missing contact is only mentioned factually.
+    definition: Being rejected, unwanted, ignored or excluded is presented as a concern.
+    epistemic_category: inferred_psychological_state
+    positive_examples: ["I think they are avoiding me and do not want me there."]
+    negative_examples: ["They have not replied yet because they are travelling."]
+    related: [concern_themes.belonging, expressed_affect.sad]
+    exclusive_with: []
+  - dimension: concern_themes
+    label: failure
+    claim: The text expresses a concern about failing.
+    question: Does the text express a concern about failing or having failed at something?
+    "yes": Not succeeding, a mistake or a missed goal is presented as a concern.
+    "no": No such concern is expressed, or a result is only reported factually.
+    definition: Not succeeding, a mistake or a missed goal is presented as a concern.
+    epistemic_category: inferred_psychological_state
+    positive_examples: ["I messed up the exam and cannot stop thinking about it."]
+    negative_examples: ["The exam had forty questions."]
+    related: [concern_themes.competence]
+    exclusive_with: []
+  - dimension: concern_themes
+    label: uncertainty
+    claim: The text expresses a concern about not knowing what will happen.
+    question: Does the text express a concern about not knowing something or how it will turn out?
+    "yes": Not knowing, waiting for an answer or unclear information is presented as a concern.
+    "no": No such concern is expressed, or a question is asked without concern.
+    definition: Not knowing something, or how it will turn out, is presented as a concern.
+    epistemic_category: inferred_psychological_state
+    positive_examples: ["Not knowing whether I still have a job is wearing me out."]
+    negative_examples: ["Do you know when the shop closes?"]
+    related: [expressed_affect.anxious, concern_themes.loss_of_control]
+    exclusive_with: []
+  - dimension: concern_themes
+    label: loss_of_control
+    claim: The text expresses a concern about having no control or influence.
+    question: Does the text express a concern about having no control, choice or influence?
+    "yes": Being unable to influence or decide something is presented as a concern.
+    "no": No such concern is expressed, or a change is only mentioned factually.
+    definition: Being unable to influence, choose or decide is presented as a concern.
+    epistemic_category: inferred_psychological_state
+    positive_examples: ["Everything is decided over my head and I have no say."]
+    negative_examples: ["The meeting was moved to Friday."]
+    related: [concern_themes.uncertainty, expressed_affect.frustrated]
+    exclusive_with: []
+  - dimension: concern_themes
+    label: fairness
+    claim: The text expresses a concern about unfair treatment.
+    question: Does the text express a concern about something being unfair or unequal?
+    "yes": Unequal, unjust or undeserved treatment is presented as a concern.
+    "no": No such concern is expressed, or a difference is only mentioned factually.
+    definition: Unequal, unjust or undeserved treatment is presented as a concern.
+    epistemic_category: inferred_psychological_state
+    positive_examples: ["He gets praised for the work I did, and that is not right."]
+    negative_examples: ["He and I work in different teams."]
+    related: [expressed_affect.frustrated]
+    exclusive_with: []
+  - dimension: concern_themes
+    label: belonging
+    claim: The text expresses a concern about fitting in or belonging.
+    question: Does the text express a concern about belonging to or fitting in with a group?
+    "yes": Not fitting in, being an outsider or looking for a place among others is presented as a concern.
+    "no": No such concern is expressed, or a group is only mentioned.
+    definition: Not fitting in, or looking for a place among others, is presented as a concern.
+    epistemic_category: inferred_psychological_state
+    positive_examples: ["Even after a year I feel like a stranger in this group."]
+    negative_examples: ["The group meets on Tuesdays."]
+    related: [concern_themes.rejection]
+    exclusive_with: []
+  - dimension: concern_themes
+    label: competence
+    claim: The text expresses a concern about ability or skill.
+    question: Does the text express a concern about being able or skilled enough?
+    "yes": Doubt about ability, skill or being good enough is presented as a concern.
+    "no": No such concern is expressed, or a task is only described.
+    definition: Doubt about ability, skill or being good enough is presented as a concern.
+    epistemic_category: inferred_psychological_state
+    positive_examples: ["Everyone else seems to get it and I feel too slow for this job."]
+    negative_examples: ["I am learning to use the new software."]
+    related: [concern_themes.failure]
+    exclusive_with: []
+  - dimension: concern_themes
+    label: safety
+    claim: The text expresses a concern about safety or harm.
+    question: Does the text express a concern about safety, danger or harm?
+    "yes": Possible danger or harm, or protecting against it, is presented as a concern.
+    "no": No such concern is expressed.
+    definition: Possible danger or harm, or protecting against it, is presented as a concern.
+    epistemic_category: inferred_psychological_state
+    positive_examples: ["I do not feel safe walking there alone at night."]
+    negative_examples: ["The path is two kilometres long."]
+    related: [expressed_affect.anxious]
+    exclusive_with: []

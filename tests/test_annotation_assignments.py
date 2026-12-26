@@ -14,7 +14,7 @@ def test_migration_2_preserves_v1_data_and_adds_assignments(tmp_path):
     with AnnotationDatabase(path) as db:
         db.add_task(_task())
         db.submit_annotation("task_" + "a" * 32, "human-a", "human", "human", "text_grounded", {"claims": []})
-        assert db.connection.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0] == 5
+        assert db.connection.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0] == 6
         assert db.connection.execute("SELECT COUNT(*) FROM annotations").fetchone()[0] == 1
 
     with sqlite3.connect(path) as reopened:

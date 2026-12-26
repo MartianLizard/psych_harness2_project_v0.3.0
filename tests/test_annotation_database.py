@@ -38,7 +38,7 @@ def test_database_initializes_migrates_and_enforces_foreign_keys(tmp_path):
         assert fk_errors == []
 
     with sqlite3.connect(db_path) as connection:
-        assert connection.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0] == 5
+        assert connection.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0] == 6
         assert connection.execute("SELECT COUNT(*) FROM annotations").fetchone()[0] == 1
 
 
@@ -57,7 +57,7 @@ def test_schema_v3_database_migrates_forward_without_losing_batch_rows(tmp_path)
     connection.close()
 
     with AnnotationDatabase(db_path) as db:
-        assert db.connection.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0] == 5
+        assert db.connection.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0] == 6
         assert db.connection.execute("SELECT COUNT(*) FROM model_batch_runs WHERE batch_run_id='batch-existing'").fetchone()[0] == 1
         assert db.connection.execute("SELECT COUNT(*) FROM calibration_runs").fetchone()[0] == 0
 

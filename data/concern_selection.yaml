@@ -1,0 +1,90 @@
+# Texts from public datasets that were read one by one and fit (present) or do not
+# fit (absent) one of our labels. Only the datasets' own record numbers are kept here.
+# For mfrc, which has no record numbers, it is the SHA-256 of the text.
+version: "1.0"
+status: draft
+reviewer: "AI-assisted selection (Claude); not checked by a human expert"
+labels:
+  fairness:
+    crowd_envent:
+      present: ['561', '641', '6254', '393', '5598', '564', '578', '4112', '92', '45', '481', '462', '4347', '6269']
+      absent: ['31219']
+    empathetic_dialogues:
+      present: ['hit:4632_conv:9265', 'hit:3582_conv:7164', 'hit:4802_conv:9604', 'hit:6561_conv:13122', 'hit:8530_conv:17061', 'hit:8189_conv:16378', 'hit:1011_conv:2023',
+        'hit:12230_conv:24461', 'hit:9299_conv:18598', 'hit:5537_conv:11075', 'hit:1496_conv:2993', 'hit:2129_conv:4259', 'hit:4579_conv:9159', 'hit:10181_conv:20362',
+        'hit:9069_conv:18139', 'hit:5918_conv:11837', 'hit:8767_conv:17534', 'hit:6875_conv:13750', 'hit:9055_conv:18110', 'hit:1443_conv:2887', 'hit:386_conv:772',
+        'hit:4072_conv:8145', 'hit:6768_conv:13536', 'hit:7875_conv:15750', 'hit:944_conv:1888', 'hit:603_conv:1206', 'hit:9339_conv:18678', 'hit:4050_conv:8100',
+        'hit:3161_conv:6323', 'hit:1994_conv:3988', 'hit:11124_conv:22248', 'hit:359_conv:719']
+      absent: ['hit:9132_conv:18265', 'hit:8427_conv:16855', 'hit:2871_conv:5742', 'hit:1202_conv:2404', 'hit:5042_conv:10085', 'hit:9028_conv:18057', 'hit:5645_conv:11290',
+        'hit:4600_conv:9201', 'hit:11135_conv:22270', 'hit:3697_conv:7394', 'hit:3847_conv:7694', 'hit:4882_conv:9764', 'hit:8042_conv:16085', 'hit:7928_conv:15856',
+        'hit:7694_conv:15388', 'hit:3882_conv:7765', 'hit:6393_conv:12787', 'hit:11531_conv:23063', 'hit:7254_conv:14508', 'hit:5987_conv:11975', 'hit:12016_conv:24032',
+        'hit:1321_conv:2643', 'hit:6688_conv:13376', 'hit:4342_conv:8684', 'hit:355_conv:711', 'hit:58_conv:116']
+    mfrc:
+      present: [59259e9c49fb008d055031d0709b5992eadf6deed99d6e14e54bdfeaade5da7a, 1b856403e817c0b10ca9321bb9b8370167ba3bb46a3b032b4c6e519b851db130, 489509cf96a6cf8e210b26e5a040358c4ee40d2dda60c8cbb3b03d0c8d743b7f,
+        abd81cce41ee5d3b5bc3b554ed71229c66daf00e3e8af25368b774406ffab477, 1136910bc0a3fb59b0437e9ca4abd7cc52896d2df3da6392c37ad13636775d95, 8a37810412d62dbbf0ecee99a4a482c38dd7969969a854f7b4a3ded5d39417b8,
+        3c88294316e063a9a6be6491be4b69829a63e3a00056bc8aa6382e839769c596, e1067a074a64f4814e95c0bafc72771cf3af4f94bd5f1a6febfd58e5d96ec2da, 8121cdf25d290c995ba6fc6263db388c68760038747986dc80ca45d8244a8146,
+        df78b76a7c79c1bee119c3e9379754e02efee9b3a8b5378d53f34a5b7187d8b9, 39d8c915a2eb3680eb313d7049a98dea44bafe56c5faa4794a65a99f05c6ff1e, 4e36a0e5a0c65a2e449b508359b507bcf9d00fa809c24f856e489ad12b406875,
+        005c9d5ae0f91b72d343d5a904fa5f7f5e6f2992759d17247ad99fa332c6a78b, 53991c11d495bdfd8b9464290b4a3e07f7564ceaf2f40c7ac3bae42ba6a345b4]
+      absent: [2105ca94cfd96d3069fe551f5568f39330c4545b3f32d522c59c2a13d0e39af7, 13bdda3f35244e1b16d75eff91686c57ec61bcf14dd7f4200739afa86aa3645a, fac844bdf3d3ed5206613e28dcfaea3e144968e347842bf89ede09b9bcea4d37,
+        e5dc1eec3cb345fc3d2a22338470e0e1bc89eb722333ce8a77f3870582ba02c4]
+  uncertainty:
+    empathetic_dialogues:
+      present: ['hit:5985_conv:11971', 'hit:6074_conv:12148', 'hit:11443_conv:22887', 'hit:4239_conv:8478', 'hit:7114_conv:14228', 'hit:3914_conv:7829', 'hit:5570_conv:11141',
+        'hit:1044_conv:2088', 'hit:5293_conv:10587', 'hit:11693_conv:23386', 'hit:2340_conv:4680', 'hit:4487_conv:8975', 'hit:3855_conv:7710', 'hit:374_conv:749',
+        'hit:765_conv:1530', 'hit:7841_conv:15683', 'hit:11410_conv:22820', 'hit:12177_conv:24355', 'hit:2611_conv:5222', 'hit:8896_conv:17793', 'hit:6538_conv:13076',
+        'hit:10592_conv:21184', 'hit:8408_conv:16816', 'hit:11101_conv:22203', 'hit:12179_conv:24359', 'hit:468_conv:936', 'hit:10738_conv:21476', 'hit:9062_conv:18125',
+        'hit:10135_conv:20270', 'hit:6160_conv:12321', 'hit:11562_conv:23125', 'hit:656_conv:1313', 'hit:2148_conv:4297', 'hit:9839_conv:19679', 'hit:6771_conv:13543',
+        'hit:11649_conv:23299', 'hit:11080_conv:22161', 'hit:7536_conv:15072']
+      absent: ['hit:2142_conv:4285', 'hit:4848_conv:9696', 'hit:6654_conv:13309', 'hit:6977_conv:13954', 'hit:7942_conv:15885', 'hit:2362_conv:4724', 'hit:11036_conv:22073',
+        'hit:4960_conv:9921', 'hit:2730_conv:5461', 'hit:2791_conv:5583', 'hit:9185_conv:18370', 'hit:1278_conv:2557', 'hit:7423_conv:14846', 'hit:4803_conv:9606',
+        'hit:2758_conv:5516', 'hit:9383_conv:18767', 'hit:8554_conv:17108', 'hit:3846_conv:7692', 'hit:3763_conv:7527', 'hit:8540_conv:17080', 'hit:2317_conv:4635',
+        'hit:7258_conv:14517', 'hit:9114_conv:18229', 'hit:11825_conv:23650', 'hit:10482_conv:20964', 'hit:1913_conv:3826', 'hit:889_conv:1779', 'hit:11339_conv:22678']
+    appraisal_enisear:
+      present: ['219', '269', '236', '835', '816', '858', '859', '276', '852', '548', '820', '885', '240', '833']
+    crowd_envent:
+      present: ['74', '276']
+      absent: ['5414', '5450']
+  loss_of_control:
+    crowd_envent:
+      present: ['51468', '5841', '5421', '729', '5111', '4633', '3446', '550', '4490', '6154', '438', '3348', '5420', '41600', '5204', '232', '41396', '71',
+        '5988', '6910', '41755']
+      absent: ['41752', '5109', '6636']
+    empathetic_dialogues:
+      present: ['hit:8767_conv:17534', 'hit:7108_conv:14216', 'hit:4555_conv:9110', 'hit:11780_conv:23560', 'hit:2606_conv:5212', 'hit:12036_conv:24072',
+        'hit:12185_conv:24370', 'hit:5153_conv:10306', 'hit:2660_conv:5320', 'hit:9355_conv:18710', 'hit:6014_conv:12029', 'hit:3710_conv:7421', 'hit:5344_conv:10689',
+        'hit:8824_conv:17649']
+      absent: ['hit:6247_conv:12494', 'hit:2770_conv:5540', 'hit:11701_conv:23402', 'hit:2697_conv:5394', 'hit:9498_conv:18996', 'hit:4886_conv:9772', 'hit:9542_conv:19084',
+        'hit:12290_conv:24581', 'hit:4129_conv:8258', 'hit:11499_conv:22999', 'hit:313_conv:627', 'hit:6090_conv:12181', 'hit:17_conv:34', 'hit:236_conv:472',
+        'hit:11278_conv:22557', 'hit:2627_conv:5254', 'hit:811_conv:1622', 'hit:5577_conv:11154', 'hit:3429_conv:6859', 'hit:9369_conv:18738', 'hit:7397_conv:14794',
+        'hit:10996_conv:21993', 'hit:9632_conv:19264', 'hit:5707_conv:11414', 'hit:6944_conv:13888', 'hit:6137_conv:12274']
+    appraisal_enisear:
+      present: ['528', '269', '1092', '577']
+      absent: ['734', '1089', '1101', '806', '799']
+  safety:
+    empathetic_dialogues:
+      present: ['hit:3192_conv:6384', 'hit:4396_conv:8792', 'hit:2517_conv:5035', 'hit:946_conv:1893', 'hit:8501_conv:17003', 'hit:1266_conv:2532', 'hit:5127_conv:10255',
+        'hit:5022_conv:10045', 'hit:7549_conv:15099', 'hit:996_conv:1992', 'hit:9934_conv:19868', 'hit:389_conv:778', 'hit:2843_conv:5686', 'hit:9128_conv:18257',
+        'hit:3737_conv:7474', 'hit:2698_conv:5396', 'hit:9583_conv:19167', 'hit:1826_conv:3653', 'hit:8370_conv:16740', 'hit:7600_conv:15200', 'hit:1673_conv:3346',
+        'hit:11389_conv:22778', 'hit:7213_conv:14427', 'hit:6121_conv:12243', 'hit:8704_conv:17408', 'hit:11357_conv:22715', 'hit:7645_conv:15290', 'hit:8511_conv:17023',
+        'hit:8231_conv:16462', 'hit:1084_conv:2168', 'hit:9700_conv:19400', 'hit:4900_conv:9801', 'hit:7864_conv:15729', 'hit:9445_conv:18890', 'hit:12036_conv:24072']
+      absent: ['hit:3361_conv:6722', 'hit:5971_conv:11943', 'hit:1223_conv:2447', 'hit:11362_conv:22724', 'hit:11549_conv:23099', 'hit:6560_conv:13120', 'hit:4141_conv:8282',
+        'hit:2307_conv:4615', 'hit:8351_conv:16703', 'hit:11198_conv:22397', 'hit:9390_conv:18781', 'hit:11411_conv:22823', 'hit:3359_conv:6719', 'hit:786_conv:1572',
+        'hit:1969_conv:3939']
+    crowd_envent:
+      present: ['5878', '5831', '4525', '6320', '219', '5952', '41215']
+      absent: ['5271']
+    story_commonsense:
+      present: [035e99b6-c39f-4fe7-b5ef-a19fdc4f138f, 8a0ab855-c45f-45c3-8172-4a20059657ab, 9caf50de-a8f5-48e6-bb03-73fb377f3c97, b9a82994-f183-45d2-9f31-1af13601aa08,
+        47e1fed4-6bf8-4917-9568-e178b7eb64cd, be987066-5557-4bcf-8dac-70743f79d720, 4ba662d2-ec65-4863-b570-d947c5f1f418, ac7a7e1c-76f8-446c-bdac-fe45b26111f0,
+        44f1b977-acd8-4b29-97f4-25261119b6bd, cb8dec85-c733-4f49-935c-7e477d40a206, 38d0c52d-a6c0-4d28-ba9e-700df477c73b, 006536d7-2be3-49a4-a750-769684e952ed,
+        47180a71-9578-427e-adeb-c26aea541cb7, e44d5b58-6207-44f6-b237-2d3945cd6900, e529e520-0ed6-446b-800e-fcd395a01a73, 96e74b28-707d-4d13-8df4-119cdfae9012,
+        4a5fb6f7-61b9-4fed-bf22-502519be9c40, 6466a18e-3a22-4dd3-a412-112fb1a7568f, 52e54012-f92d-414f-bd49-ccd39c40c8b4, 9c960b81-bbdd-4e78-b60a-904fe688239a,
+        a2ecf362-de96-4004-bc50-ee8b42bc64ba, ec48bfc3-d84e-4202-9445-63ca9130643c, 57031959-6732-4f5d-9e81-a516bb365e11, dfcb154d-e920-4d18-8eaa-078d2f29ae60,
+        4601c2f3-ecb9-4545-ae59-eb4028ae4f20, 6848ae9c-49ee-4d86-a444-b488a646c9bc, 91cdd0be-8913-422a-b2d7-b0f1ca96de45, 2c87b2d2-0fb0-4875-b574-1a95c040851e,
+        d45a4b4d-0278-4bac-9575-b63f95f6ca07, ff69db63-4e25-455d-9091-fda03087ce58, b143fdcc-feff-4dbe-89e1-7bcb19625c2a, c3a015cb-6482-4710-94fa-7f29450fe2f9,
+        58464fdb-8ced-4bb3-978f-49af430b7445, bcb11ba3-b31f-439a-86a9-33b35f471c26, 551632b1-19b8-4786-ada0-882440e56530]
+      absent: [e428ad5b-f1c7-4c89-875a-72dec67df474, a88ac05c-e08b-4774-86e2-cd1fa71de7fb, 5fa7230c-c7bb-4b28-b2a9-2ce6a77f367d, db574cc6-cd24-4ecf-9905-0a8586ba5bf5,
+        93d25847-9278-41c2-8377-35381b999e70, 46704fc7-2923-4d80-b74f-b62923a95305, 8e6c0ebe-1e26-47d1-89e5-2f9c92d739bd, 6bcc42df-d207-49bf-9950-267ad2231d45,
+        9014ea55-363e-4ac2-8af7-b5308fed3562, 65949ac4-7e56-412a-a063-62d12d69fc03, 57a6aaed-434e-4ecf-9b07-44ab6056ae3f, e13af54d-0e3a-4eeb-8c7b-261375d33119,
+        3ed67f23-39c1-418d-beb1-ef93667666f0, 45811cd3-7f80-4531-a79a-940b1bba86d6, ae56df5e-2f0b-4523-97b7-466f620cba1a, 70760b12-494d-43ce-a41d-59b0770ef1a1,
+        ea04803e-6b0f-45f4-902c-aa1c702fa8f0, b5b84a85-4281-441b-b18f-d4a997746232, e73d0e36-d44c-4629-9f9f-2b98c5cef8c3]

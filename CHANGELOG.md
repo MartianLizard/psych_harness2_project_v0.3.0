@@ -12,6 +12,15 @@ Results and generated texts change; do not compare them with earlier runs.
 - Hybrid matching excludes explicitly opposite polarity; negation accuracy reads `polarity`.
 - The deterministic annotation verifier and `annotate validate` now check evidence quotes.
 - Krippendorff alpha handles missing ratings; `reliability-report` accepts unanimous ratings and reports ordinal alpha only when `categories` gives the order.
+- Added a local Ollama connector for typed decision questions (`ollama_decisions.py`). It refuses cloud models before sending text; tested against a simulated server only.
+- Added `annotate decision-run`: a decision model screens 13 labels, picks the best sentence and says how it is stated; code copies the exact quote and applies fixed rules. Label wording and thresholds are unreviewed drafts.
+- Added an adapter for Google's Gemini Decision 2, locked by default and limited to texts of a validated synthetic run.
+- Added `decision-evaluate`, which compares a local model with GoEmotions human labels for four of the 13 labels. No model has been evaluated yet.
+- Added an adaptive local pipeline (`decision-run --cascade`): optional label search with local embeddings, a blind second model, a verifier, fixed rules and an append-only history (database migration 6).
+- Added the `decision` commands: check models, benchmark label search, compare reports, list disagreements and open reviews, and add human decisions.
+- `decision-evaluate` also reports AUROC, calibration quality and F1 intervals, and fits calibration on `dev`. Label questions (version 2) now have definitions, examples and related labels.
+- `decision-evaluate --dataset` also reads EmpatheticDialogues, MFRC, a loneliness dataset, Appraisal-enISEAR, crowd-enVENT and Story Commonsense. Seven concern databases with hashed senders and receivers (`psychbench concerns`): 750 invented messages for rejection, failure and competence, and hand-picked public texts for fairness, uncertainty, loss of control and safety. Ten of the 13 labels now have human references, some only roughly matching.
+- Local requests reuse one opener, which saves about 50 ms each.
 - Added `python -m psychbench` and a GitHub Actions test workflow.
 
 ## 0.3.0 — 2026-12-25

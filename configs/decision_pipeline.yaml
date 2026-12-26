@@ -1,0 +1,28 @@
+version: 1
+# Local models only. Names are examples from the project plan; nothing is downloaded.
+# lineage: base model as stated on the Ollama page; null means not stated. Two models
+# count as independent only when both lineages are known and different.
+endpoint: http://127.0.0.1:11434
+timeout_seconds: 60
+decision_models:
+  d3.1-nano: {model: "d3.1-nano:2b", lineage: null, max_questions: 16}
+  laya: {model: "laya:421m-english-bf16", lineage: modernbert, max_questions: 16}
+  tev1: {model: "tev1:4b", lineage: null, max_questions: 8}
+  pplx-decider-flash: {model: "pplx-decider-flash:4b", lineage: qwen3.5, max_questions: 16}
+  d1: {model: "d1:3b", lineage: lfm2.5, max_questions: 16}
+# secondary and verifier may be null. All roles must use different models.
+roles: {primary: d3.1-nano, secondary: laya, verifier: pplx-decider-flash}
+embedding_models:
+  qwen3-embedding: {model: "qwen3-embedding:0.6b", dimensions: null, query_prefix: "Instruct: Find the psychological or interpersonal label that this text expresses\nQuery:", document_prefix: ""}
+  bge-m3: {model: "bge-m3:567m", dimensions: null, query_prefix: "", document_prefix: ""}
+  embeddinggemma: {model: "embeddinggemma:300m", dimensions: null, query_prefix: "task: search result | query: ", document_prefix: "title: none | text: "}
+# null turns retrieval off: every label is asked. Sensible while there are only 13 labels.
+embedding: {active: null, batch_size: 32, retries: 1, cache_path: null}
+retrieval: {top_k: 8, minimum_similarity: 0.2, include_related: true}
+# All values below are unfitted placeholders.
+routing:
+  near_threshold_margin: 0.05
+  always_second_opinion: [inferred_psychological_state]
+verification: {minimum_support: 0.7, maximum_problem: 0.3}
+# JSON file written by decision-evaluate --calibration-out; null means uncalibrated.
+calibration_path: null
