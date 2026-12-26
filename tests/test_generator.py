@@ -1,10 +1,16 @@
 import json
 import sqlite3
+from pathlib import Path
 
 import pytest
+import yaml
 from jsonschema import Draft202012Validator
 
-from psychbench.generator import CONDITIONS, generate
+from psychbench.generator import (
+    CONDITIONS,
+    generate,
+    validate_generated_data_against_ontologies,
+)
 from psychbench.validation import CASE_SCHEMA, validate_cases, validate_run
 
 
@@ -98,3 +104,58 @@ def test_validate_run_detects_tampered_candidate_payload(tmp_path):
     task_path.write_text(json.dumps(task))
     with pytest.raises(Exception):
         validate_run(run)
+
+
+def test_generation_time_ontology_validation_rejects_invalid_sampled_values():
+    profile = {
+        "person_id": "person-test",
+        "dimensions": {
+            "concern_theme": "rejection",
+            "concern_salience": "low",
+            "state_tendency": "calm",
+            "response_tendency": "approach",
+            "self_appraisal": "self_trust",
+            "ambivalence": True,
+            "profile_disclosure": "subtle",
+        },
+    }
+    intent = {"text_id": "text-test", "intended_dimensions": {"concern_theme": "rejection"}}
+    validate_generated_data_against_ontologies([profile], [intent])
+
+    bad_profile = {
+        **profile,
+        "dimensions": {**profile["dimensions"], "concern_salience": "extreme"},
+    }
+    with pytest.raises(ValueError, match="Profile dimension 'concern_salience'"):
+        validate_generated_data_against_ontologies([bad_profile], [intent])
+
+    bad_intent = {"text_id": "text-test", "intended_dimensions": {"concern_theme": "not_a_theme"}}
+    with pytest.raises(ValueError, match="concern_themes"):
+        validate_generated_data_against_ontologies([profile], [bad_intent])
+
+
+def test_generated_profiles_and_intents_match_ontologies_for_all_backends(tmp_path):
+    root = Path(__file__).resolve().parents[1]
+    profile_ontology = yaml.safe_load((root / "data" / "profile_ontology.yaml").read_text())
+    text_ontology = yaml.safe_load((root / "data" / "ontology.yaml").read_text())
+    allowed_themes = set(text_ontology["dimensions"]["concern_themes"])
+
+    for backend in ("smoke", "curated", "structural"):
+        run = generate(
+            31,
+            3,
+            tmp_path / f"run-{backend}",
+            texts_per_person=2,
+            include_all_conditions=False,
+            backend=backend,
+        )
+        with sqlite3.connect(run / "oracle" / "oracle.sqlite") as db:
+            profiles = [json.loads(row[0]) for row in db.execute("SELECT profile_json FROM profiles")]
+            intents = [json.loads(row[0]) for row in db.execute("SELECT intent_json FROM generation_intents")]
+        assert len(profiles) == 3
+        assert len(intents) == 6
+        for profile in profiles:
+            for dim_name, value in profile["dimensions"].items():
+                assert value in profile_ontology["dimensions"][dim_name]["values"]
+        for intent in intents:
+            assert intent["intended_dimensions"]["concern_theme"] in allowed_themes

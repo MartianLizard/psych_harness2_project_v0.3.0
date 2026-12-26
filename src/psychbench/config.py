@@ -7,6 +7,8 @@ from typing import Any
 
 import yaml
 
+from .sampling import validate_sampling_design
+
 
 @dataclass(frozen=True)
 class ProjectConfig:
@@ -74,6 +76,10 @@ def load_project_config(root: str | Path | None = None) -> ProjectConfig:
     allowed = {"text_only", "minimal", "contextual", "incomplete", "noisy", "misleading"}
     if len(set(conditions)) != len(conditions) or not set(conditions).issubset(allowed):
         raise ValueError("generation.metadata_conditions contains duplicates or unsupported conditions")
+
+    if "sampling_design" not in generation:
+        raise ValueError("generation.sampling_design is required for constrained stratified sampling")
+    validate_sampling_design(generation["sampling_design"])
 
     return ProjectConfig(
         generation=generation,

@@ -16,6 +16,16 @@ mappings:
     status: provisional_requires_human_review
     score_b_eligible: false
     note: Similar vocabulary does not prove construct equivalence or textual realization.
+  concern_multiplicity:
+    candidate_text_dimension: null
+    status: unmapped
+    score_b_eligible: false
+    note: Generation control for competing concerns; not a text ontology label.
+  secondary_concern_theme:
+    candidate_text_dimension: null
+    status: unmapped
+    score_b_eligible: false
+    note: Generation control for a competing concern; not an independently assessed text label.
   state_tendency:
     candidate_text_dimension: expressed_affect
     status: provisional_requires_human_review

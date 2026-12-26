@@ -42,6 +42,6 @@ def test_curated_and_structural_families_are_deterministic_and_distinct():
 
 def test_every_profile_dimension_has_declared_effect():
     effects = declared_profile_effects()
-    expected = {"concern_theme", "concern_salience", "state_tendency", "response_tendency", "self_appraisal", "ambivalence", "profile_disclosure"}
+    expected = {"concern_theme", "concern_multiplicity", "secondary_concern_theme", "concern_salience", "state_tendency", "response_tendency", "self_appraisal", "ambivalence", "profile_disclosure"}
     assert set(effects) == expected
     assert all(effect["absent_allowed"] is True for effect in effects.values())

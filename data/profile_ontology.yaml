@@ -7,22 +7,28 @@ note: >-
 dimensions:
   concern_theme:
     values: [rejection, failure, uncertainty, loss_of_control, fairness, belonging, competence, safety, none]
-    generator_effect: selects a possible content theme; realization is probabilistic
+    generator_effect: selects a possible content theme; realization is probabilistic and salience-dependent
+  concern_multiplicity:
+    values: [single, competing]
+    generator_effect: controls whether a secondary concern may appear when the primary concern is not realized
+  secondary_concern_theme:
+    values: [rejection, failure, uncertainty, loss_of_control, fairness, belonging, competence, safety, none]
+    generator_effect: secondary theme candidate when concern_multiplicity is competing; ignored when single
   concern_salience:
     values: [low, medium, high]
-    generator_effect: planned to affect probability and prominence of expression; not fully implemented in smoke generator
+    generator_effect: sets theme realization probability and smoke context-framing probability
   state_tendency:
     values: [calm, anxious, frustrated, sad, hopeful, mixed, neutral]
     generator_effect: prior for short-term state sampling; not a stable trait
   response_tendency:
     values: [approach, avoid, appease, confront, negotiate, observe, mixed]
-    generator_effect: influences possible observable response language
+    generator_effect: probabilistic response-style suffix in smoke text
   self_appraisal:
     values: [self_doubt, self_trust, context_dependent, unspecified]
-    generator_effect: planned authoring control; not fully implemented in smoke generator
+    generator_effect: value-specific probability of appraisal wording
   ambivalence:
     values: [true, false]
-    generator_effect: planned influence on mixed or conflicting expression; not fully implemented in smoke generator
+    generator_effect: probabilistic mixed or alternative wording when true
   profile_disclosure:
     values: [subtle, partial, low, none]
-    generator_effect: controls explicitness only when implemented; not content truth
+    generator_effect: controls theme suppression and hedging explicitness only; not content truth

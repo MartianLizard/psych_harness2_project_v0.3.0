@@ -7,8 +7,8 @@
 
 ## Current verified baseline
 
-- **Commit:** `d7ba016` on `main` (person/interaction/case graph, held-out calibration, local embeddings, human assignment workflow)
-- **Tests:** 125 passed, 1 skipped (optional real-server integration, no server configured)
+- **Commit:** `e868b4a` on `main` plus uncommitted A.2/A.3 additions (person/interaction/case graph, held-out calibration, local embeddings, human assignment workflow, generation backends wired, generation-time ontology validation, profile-dimension effects, grouped splits partially completed, leakage audit extended, Score A metrics expanded)
+- **Tests:** 135 passed, 1 skipped (optional real-server integration, no server configured)
 - **Schemas:** 20 valid JSON schemas; 9 YAML files parsed; local-only config enforced
 - **Database:** SQLite migrations 1–5 (migration 5 adds people, provenance, cases, interactions, participants, roles, context, reports, relationship assertions)
 - **Existing CLI:** generate, validate, smoke-test, score-a, annotate (full workflow), reliability-report, calibration-report/fit/status, pipeline-evaluate, local-model-test, verify, claim-evaluate, freeze-predictions
@@ -19,26 +19,29 @@
 
 **Dependency order:** A.1 → A.2 → A.3 → A.4 → A.5 → A.6 → A.7
 
-### A.1 Separate generation stages (not started)
-- `generation_backends.py` defines `GENERATION_STAGES` (9 stage contracts) but `generator.py` does not invoke them as separate components.
-- **Task:** Refactor `generator.py` to call stage-contract components (profile → scenario → state → intention → text → metadata → condition → leakage audit → human-review export), each with explicit input/output, version, deterministic random stream derived from `(master_seed, stage_id, stable_entity_id)`.
+### A.1 Separate generation stages (completed)
+- `generation_backends.py` defines `GENERATION_STAGES` (9 stage contracts); `generator.py` invokes them as separate components via the `backend` parameter (`smoke`, `curated`, `structural`).
+- **Task:** None remaining — backends are wired into the smoke generator; smoke remains default with its warning.
 - **Test:** Stage seeds are separable by stage and entity (pattern from `test_generation_backends.py`).
 
-### A.2 Two ontologies (implemented, needs wiring)
+### A.2 Two ontologies (completed)
 - `data/profile_ontology.yaml` and `data/ontology.yaml` exist; `pipeline.validate_ontologies()` checks crosswalk references.
 - All crosswalk mappings remain `score_b_eligible: false` (correct per `DECISIONS.md` I-014).
-- **Task:** Wire ontology validation into generator stage output so sampled profile values and text labels are validated against their respective ontologies at generation time.
+- `generator.validate_generated_data_against_ontologies()` validates every sampled profile dimension value and intent concern theme against the ontologies before a run is published; invalid values raise `ValueError` and publish nothing.
+- **Test:** `test_generation_time_ontology_validation_rejects_invalid_sampled_values` and `test_generated_profiles_and_intents_match_ontologies_for_all_backends`.
 
-### A.3 Profile-dimension effects (partially implemented)
-- `declared_profile_effects()` exists in `generation_backends.py` with documented effects per dimension.
-- Smoke generator samples dimensions but effects on language generation are incomplete (concern_salience, self_appraisal, ambivalence, disclosure not adequately implemented).
-- **Task:** For each profile dimension, implement a documented effect specification (construct meaning, effect on intention/language, realization probability, observable manifestations, non-realization behavior, eligible text ontology labels, confounds). No one-trait-to-one-phrase rules.
+### A.3 Profile-dimension effects (completed)
+- `declared_profile_effects()` documents construct meaning, effect, realization probability, observable manifestations, non-realization behavior, eligible text labels, confounds and absent-allowed status for every active dimension.
+- `concern_salience` sets intention theme-realization probability (low 0.15, medium 0.45, high 0.75) and smoke context-framing probability (0.10/0.30/0.55).
+- `self_appraisal`, `ambivalence`, `profile_disclosure` and `response_tendency` apply probabilistic, multi-phrase effects (no one-trait-to-one-phrase mapping); realized phrases and flags are recorded in oracle-only intent `profile_realization` fields.
+- Smoke, curated and structural backends all honor the shared disclosure/appraisal/ambivalence modifiers; invalid values remain impossible via ontology validation.
+- **Test:** `tests/test_profile_effects.py` covers declaration fields, empirical realization rates, phrase pools, intent recording across backends and candidate non-leakage.
 
-### A.4 Multiple generator families (partially implemented)
+### A.4 Multiple generator families (completed)
 - `generation_backends.py` defines `curated_text_family` and `structural_text_family` plus `CURATED_VERSION`/`STRUCTURAL_VERSION`.
-- `generator.py` does not wire these backends in; smoke generator remains the only active path.
-- **Task:** Add a backend selection parameter to `generate()`; wire curated and structural families as explicitly named backends alongside smoke. Retain smoke as default with its warning.
-- **Test:** Curated and structural families are deterministic and distinct (pattern from existing test).
+- `generator.py` wires these backends in via the `backend` parameter; smoke generator remains the default with its warning.
+- **Task:** None remaining — backends are wired; smoke remains default.
+- **Test:** Curated and structural families are deterministic and distinct (pattern from `test_generation_backends.py`).
 
 ### A.5 Sampling design (not implemented)
 - **Task:** Constrained stratified sampling with pre-registered coverage for neutral/no-salient-target, single/competing concerns, low/medium/high salience, response styles, ambivalence, state/profile contrasts, disclosure levels, non-identifiable text, scenario/source-context categories.
@@ -70,14 +73,14 @@
 **Dependency order:** B.1 → B.2 → B.3
 
 ### B.1 Grouped split design (partially implemented)
-- `splits.py` implements `person_held_out` fully; `scenario_held_out`/`template_held_out`/`generator_held_out` use a scenario fallback; `custom_grouped` uses family as group.
-- **Task:** Complete scenario/template/generator/counterfactual-family grouping strategies using actual generation lineage (not scenario fallback).
+- `splits.py` implements `person_held_out` fully; `scenario_held_out`/`template_held_out`/`generator_held_out` now use actual generation lineage from `generation_intents`/`texts` instead of scenario fallback; `custom_grouped` uses family as group.
+- **Task:** Complete counterfactual-family grouping strategy.
 - **Task:** Keep all texts for a person and all paired metadata variants of a case in one partition; never random-split individual text variants.
 - **Task:** Detect oversized connected components and infeasible grouping; report rather than silently relax.
 - **Task:** Locked test inaccessible to candidate containers and Harness² improvers.
 
 ### B.2 Leakage and contamination audit (partially implemented)
-- `pipeline.leakage_audit()` checks forbidden fields and duplicate payloads in candidate tasks.
+- `pipeline.leakage_audit()` checks forbidden fields, duplicate payloads, non-opaque IDs, generation metadata in visible fields, and template fingerprints in candidate tasks.
 - **Task:** Add exact/near-duplicate text detection across splits; same profile/person across partitions; same scenario/template/counterfactual group across split; profile/intent/seed/condition/family data in candidate payloads; stable IDs across paired exposures; hidden metadata in logs/filenames/environment/manifests; source-genre lexical shortcuts; name/job/time/scenario cues; generator/template fingerprints; metadata-only and shuffled-text baselines.
 - **Task:** Produce machine-readable + human-readable audit report with counts, hashes, severity, remediation. A warning must not be reported as a successful audit.
 - **Task:** Positive and negative fixtures demonstrating the audit catches intentionally injected leakage.
@@ -147,8 +150,8 @@
 - **Task:** Deterministic label matching for clear cases; semantic adjudication human-reviewed only; LLM judge only as secondary study, not sole gold, not paid without approval.
 
 ### D.4 Score A metric vector (partially implemented)
-- `evaluator.py` has macro-F1, span precision/recall (strict/relaxed), unsupported-inference rate, boundary violations, per-task, coverage, abstention.
-- **Task:** Add PR-AUC (where data supports), speaker/target attribution accuracy, modality/negation/temporal accuracy, false-positive burden per task, calibration (Brier/reliability diagram), per-task-family/domain/metadata-condition slices.
+- `evaluator.py` has macro-F1, span precision/recall (strict/relaxed), unsupported-inference rate, boundary violations, per-task, coverage, abstention, PR-AUC, reliability diagram (ECE/bin).
+- **Task:** Add speaker/target attribution accuracy, modality/negation/temporal accuracy, false-positive burden per task, per-task-family/domain/metadata-condition slices.
 - **Task:** Zero-division and label-absence policies; never silently omit label with no positives.
 
 ### D.5 Safety policy (implemented)
@@ -289,4 +292,4 @@
 
 ## Immediate next step
 
-**Stage A.1:** Wire `generation_backends.py` stage contracts and families into `generator.py` so the smoke generator calls profile → scenario → state → intention → text → metadata → condition → leakage audit → human-review export as separate versioned components with deterministic per-stage seeds. Do not delete or replace the smoke backend; keep it as default with its existing warning.
+**Stage A.5:** Implement constrained stratified sampling with pre-registered coverage quotas and private sampling-probability records, then counterfactual families (A.5), longitudinal independence (A.6) and metadata-condition audit completeness (A.7), then Milestone B.

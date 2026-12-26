@@ -1,7 +1,7 @@
 # Next-agent task — continue from PsychBench v0.3.0 + offline pipeline additions
 
-**Current commit:** `d7ba016` on `main` (person/interaction/case graph, held-out calibration, local embeddings, human assignment workflow)  
-**Test result:** 125 passed, 1 skipped (optional real-server integration)  
+**Current commit:** `e868b4a` on `main` plus uncommitted A.2/A.3 additions (generation-time ontology validation and profile-dimension effects)
+**Test result:** 135 passed, 1 skipped (optional real-server integration)
 **Schema check:** 20 JSON schemas valid; 9 YAML files parsed; local-only config enforced
 
 ## Read first
@@ -33,13 +33,16 @@ Generate a new run path (never reuse an existing run):
 
 ## Priority order (dependency order)
 
-1. **Verify/harden existing foundation** — tests pass; confirm no regressions from migration 5 / new modules (DONE — 125 passed)
-2. **Wire generation backends into `generator.py`** (Milestone A.1/A.4) — curated and structural backends exist in `generation_backends.py` but are not invoked by the smoke generator; keep smoke as default with its warning
-3. **Complete grouped split strategies** (Milestone B.1) — person-held-out exists; scenario/template/generator/counterfactual-family need completion using actual generation lineage
-4. **Extend leakage audit with positive/negative fixtures** (Milestone B.2) — basic audit exists in `pipeline.py`; needs to demonstrate detection of injected leakage
-5. **Expand `reliability-report` CLI** (Milestone C.5) — metrics exist in `reliability.py`; CLI only reports percent_agreement/fleiss/cohen
-6. **Expand Score A evaluator metrics** (Milestone D.4) — PR-AUC, reliability diagram, calibration curve, attribution/negation/temporal accuracy
-7. **Create missing documentation files** (already done): `IMPLEMENTATION_ROADMAP.md`, `agent-instructions/README.md`, `docs/ARCHITECTURE_INTERACTION_AND_CBM.md`, `reports/REPOSITORY_SOURCE_AUDIT.md`
+1. **Verify/harden existing foundation** — tests pass; confirm no regressions from migration 5 / new modules (DONE)
+2. **Wire ontology validation into generator output** (Milestone A.2) — DONE: `validate_generated_data_against_ontologies()` runs before publishing; negative/positive tests added
+3. **Complete profile-dimension effects** (Milestone A.3) — DONE: salience realization probability, self-appraisal, ambivalence, disclosure suppression/hedging and response-style realization implemented probabilistically with full declared effect specs; private `profile_realization` traced in intent records
+4. **Complete stratified sampling and counterfactual families** (Milestones A.5–A.6, next) — pre-registered quota coverage, counterfactual families, longitudinal independence
+5. **Complete metadata condition auditing** (Milestone A.7) — canonical metadata, perturbation distributions, metadata-only/shuffled controls
+6. **Complete grouped split strategies** (Milestone B.1) — person/scenario/template/generator grouping implemented; counterfactual-family grouping and oversized-component reporting remain
+7. **Harden leakage audit** (Milestone B.2) — positive/negative fixtures, near-duplicate/split checks, warnings must not report success, machine-readable report
+8. **Expand `reliability-report` CLI** (Milestone C.5) — CLI currently only reports percent_agreement/fleiss/cohen
+9. **Expand Score A evaluator metrics** (Milestone D.4) — remaining attribution/negation/temporal accuracy, false-positive burden, slice metrics
+10. **Committing/pushing note:** A.2/A.3 changes are uncommitted; no GitHub credentials are available, so pushes must be resolved separately when authorized.
 
 ## Constraints (binding)
 

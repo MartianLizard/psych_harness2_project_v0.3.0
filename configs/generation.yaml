@@ -5,7 +5,7 @@ mode: deterministic_smoke_test
 people: 20
 texts_per_person: 3
 metadata_conditions: [text_only, minimal, contextual, incomplete, noisy, misleading]
-profile_sample_design: independent_stage_random_streams_smoke
+profile_sample_design: constrained_stratified_marginal
 include_neutral_profiles: true
 include_ambivalence: true
 include_profile_text_contradictions: true
@@ -14,4 +14,73 @@ include_same_text_different_profile_controls: false
 include_same_profile_different_wording: false
 include_state_trait_contrasts: true
 seed_required: true
-warning: "The bundled generator is a pipeline smoke test, not a validated human simulator. Stratified quotas, matched counterfactual families, and multiple independent generation backends remain future work."
+sampling_design:
+  version: "stratified-marginal-1.0"
+  axes:
+    concern_theme:
+      rejection: 0.12
+      failure: 0.11
+      uncertainty: 0.11
+      loss_of_control: 0.11
+      fairness: 0.11
+      belonging: 0.11
+      competence: 0.11
+      safety: 0.11
+      none: 0.11
+    concern_salience:
+      low: 0.30
+      medium: 0.40
+      high: 0.30
+    state_tendency:
+      calm: 0.15
+      anxious: 0.15
+      frustrated: 0.14
+      sad: 0.14
+      hopeful: 0.14
+      mixed: 0.14
+      neutral: 0.14
+    response_tendency:
+      approach: 0.15
+      avoid: 0.15
+      appease: 0.14
+      confront: 0.14
+      negotiate: 0.14
+      observe: 0.14
+      mixed: 0.14
+    self_appraisal:
+      self_doubt: 0.25
+      self_trust: 0.25
+      context_dependent: 0.25
+      unspecified: 0.25
+    ambivalence:
+      true: 0.50
+      false: 0.50
+    profile_disclosure:
+      subtle: 0.25
+      partial: 0.25
+      low: 0.25
+      none: 0.25
+    concern_multiplicity:
+      single: 0.50
+      competing: 0.50
+  text_axes:
+    scenario_id:
+      work_feedback: 0.17
+      friend_silence: 0.17
+      group_meeting: 0.17
+      unexpected_change: 0.17
+      shared_decision: 0.16
+      new_challenge: 0.16
+    source_genre:
+      private_note: 0.25
+      chat_message: 0.25
+      forum_post: 0.25
+      journal_entry: 0.25
+  counterfactual_families:
+    same_profile_different_wording: {quota: 1, sampling_probability: 1.0}
+    different_profile_similar_wording: {quota: 1, sampling_probability: 1.0}
+    same_text_different_profile: {quota: 1, sampling_probability: 1.0}
+    same_scenario_different_profile: {quota: 1, sampling_probability: 1.0}
+    same_profile_different_state: {quota: 1, sampling_probability: 1.0}
+    same_profile_different_scenario: {quota: 1, sampling_probability: 1.0}
+warning: "The bundled generator is a deterministic synthetic fixture, not a validated human simulator. Stratified marginal quotas are implemented; counterfactual families require explicit enablement, and research-valid realization/review remains future work."

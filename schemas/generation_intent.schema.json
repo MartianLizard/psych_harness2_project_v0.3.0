@@ -11,7 +11,23 @@
     "state": {"type": "string"},
     "generation_intent": {"type": "string"},
     "generator_version": {"type": "string"},
-    "template_family_id": {"type": "string"}
+    "template_family_id": {"type": "string"},
+    "profile_realization": {
+      "type": "object",
+      "description": "Oracle-only record of probabilistic profile-dimension effects realized for this text.",
+      "properties": {
+        "concern_theme": {"type": "object"},
+        "concern_salience": {"type": "object"},
+        "concern_multiplicity": {"type": "object"},
+        "secondary_concern_theme": {"type": "object"},
+        "state_tendency": {"type": "object"},
+        "response_tendency": {"type": ["object", "null"]},
+        "self_appraisal": {"type": ["object", "null"]},
+        "ambivalence": {"type": ["object", "null"]},
+        "profile_disclosure": {"type": ["object", "null"]}
+      },
+      "additionalProperties": false
+    }
   },
   "additionalProperties": false
 }
