@@ -12,6 +12,7 @@ Results and generated texts change; do not compare them with earlier runs.
 - Hybrid matching excludes explicitly opposite polarity; negation accuracy reads `polarity`.
 - The deterministic annotation verifier and `annotate validate` now check evidence quotes.
 - Krippendorff alpha handles missing ratings; `reliability-report` accepts unanimous ratings and reports ordinal alpha only when `categories` gives the order.
+- Added a local Ollama connector for typed decision questions (`ollama_decisions.py`). It refuses cloud models before sending text; tested against a simulated server only.
 - Added `python -m psychbench` and a GitHub Actions test workflow.
 
 ## 0.3.0 — 2026-12-25
