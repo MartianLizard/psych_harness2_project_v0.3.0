@@ -138,6 +138,16 @@ def build_parser() -> argparse.ArgumentParser:
     machine_run_parser.add_argument("--retries", type=int, default=1)
     machine_run_parser.add_argument("--out", required=True)
 
+    decision_run_parser = annotate_sub.add_parser("decision-run", help="Propose labels with quotes using a typed decision model")
+    decision_run_parser.add_argument("run_path")
+    decision_run_parser.add_argument("--database", required=True)
+    decision_run_parser.add_argument("--provider", choices=["ollama"], default="ollama")
+    decision_run_parser.add_argument("--model", help="Exact installed Ollama model name")
+    decision_run_parser.add_argument("--endpoint", default="http://127.0.0.1:11434", help="Loopback Ollama address")
+    decision_run_parser.add_argument("--expected-digest", help="Refuse any other installed model version")
+    decision_run_parser.add_argument("--timeout", type=float, default=60.0)
+    decision_run_parser.add_argument("--out", required=True)
+
     machine_status_parser = annotate_sub.add_parser("machine-batch-status", help="Inspect a persisted local model batch")
     machine_status_parser.add_argument("batch_run_id")
     machine_status_parser.add_argument("--database", required=True)
@@ -519,6 +529,23 @@ def main() -> None:
                 timeout_seconds=args.timeout,
             )
             report = run_local_batch(args.database, tasks, stage="primary", primary_config=config, retries=args.retries)
+            output = Path(args.out)
+            output.parent.mkdir(parents=True, exist_ok=True)
+            output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+            print(json.dumps(report, indent=2))
+            if report["failed"]:
+                raise SystemExit(1)
+        elif args.annotate_cmd == "decision-run":
+            from .decision_pipeline import load_question_set
+            from .decision_runs import load_candidate_tasks, run_decision_batch
+            from .ollama_decisions import OllamaDecisionAdapter, OllamaDecisionConfig
+            tasks = load_candidate_tasks(args.run_path)
+            if not args.model:
+                raise ValueError("--model is required for --provider ollama")
+            adapter = OllamaDecisionAdapter(OllamaDecisionConfig(
+                model=args.model, endpoint=args.endpoint, expected_digest=args.expected_digest, timeout_seconds=args.timeout,
+            ))
+            report = run_decision_batch(args.database, tasks, adapter, load_question_set())
             output = Path(args.out)
             output.parent.mkdir(parents=True, exist_ok=True)
             output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
