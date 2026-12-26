@@ -120,6 +120,37 @@ To compare a local model with human labels, place the two files listed in `data/
 psychbench decision-evaluate --split dev --mode screen_only --model exact-ollama-name:tag --out reports/dev.json
 ```
 
+### Several models with verification
+
+```
+text -> label search (optional) -> primary model -> clear? done
+                                        | uncertain, near a threshold, or inferred state
+                                        v
+                               blind second model -> same answer and quote? done
+                                        | one proposes and they differ
+                                        v
+                                    verifier -> accept / reject / other label / human
+```
+
+- `configs/decision_pipeline.yaml` names the models. All are local, each role needs a different model, and nothing is downloaded.
+- The second model sees only the text and the questions. The verifier sees the claim, quote, definition and related labels, but no scores.
+- Fixed rules decide. Scores are never averaged, and contradictions go to a human.
+- Two models count as independent only when their base models are known and different.
+- Label search only chooses which labels to ask. Labels left out are reported as `not_screened`, never as "no". If the search fails or finds nothing similar, all labels are asked. It is off by default because 13 labels fit in one request.
+- Every step is appended to `decision_events`, which refuses updates and deletions. Human decisions are linked to the machine decision and never replace it.
+- Calibrated scores are stored next to raw scores and do not affect the rules.
+
+```bash
+psychbench decision models
+psychbench annotate decision-run runs/demo-001 --cascade --database annotations.sqlite --out reports/cascade.json
+psychbench decision disagreements --database annotations.sqlite
+psychbench decision reviews --database annotations.sqlite
+psychbench decision adjudicate <event_id> --database annotations.sqlite --adjudicator judge-1 --decision reject --rationale "No support in the text"
+psychbench decision retrieval-benchmark --embedding-model bge-m3 --split dev --out reports/retrieval.json
+psychbench decision-evaluate --split dev --architecture cascade --sample 300 --out reports/cascade-dev.json
+psychbench decision compare reports/single-dev.json reports/cascade-dev.json
+```
+
 ## Held-out confidence calibration
 
 `calibration-fit` takes separate calibration and evaluation record files. Each record requires a stable `sample_id`, boolean `correct` and `abstained`, and a confidence probability (a null confidence is permitted only for abstained samples). It rejects duplicate IDs and calibration/evaluation overlap, fits only on calibration data, and persists both datasets, hashed sample IDs, fit parameters, split IDs and calibrated/uncalibrated held-out metrics in the annotation SQLite database. Choose `sample_id` at the independent resampling unit (for example, person or task) so correlated claims do not cross splits.

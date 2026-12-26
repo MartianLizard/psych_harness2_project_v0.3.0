@@ -143,6 +143,8 @@ def build_parser() -> argparse.ArgumentParser:
     decision_run_parser.add_argument("--database", required=True)
     decision_run_parser.add_argument("--provider", choices=["ollama", "gemini"], default="ollama")
     decision_run_parser.add_argument("--model", help="Exact installed Ollama model name")
+    decision_run_parser.add_argument("--cascade", action="store_true", help="Use all roles of the decision configuration, local models only")
+    decision_run_parser.add_argument("--config", help="Decision configuration; default configs/decision_pipeline.yaml")
     decision_run_parser.add_argument("--endpoint", help="Loopback Ollama address (default http://127.0.0.1:11434)")
     decision_run_parser.add_argument("--expected-digest", help="Refuse any other installed model version")
     decision_run_parser.add_argument("--allow-cloud", action="store_true", help="Gemini only: consent to send this synthetic run's texts to Google")
@@ -195,14 +197,44 @@ def build_parser() -> argparse.ArgumentParser:
     decision_eval_parser.add_argument("--dataset", choices=["goemotions"], default="goemotions")
     decision_eval_parser.add_argument("--data-dir", default="data/external/goemotions", help="Folder with the reviewed local files; nothing is downloaded")
     decision_eval_parser.add_argument("--split", choices=["dev", "test"], required=True, help="Tune on dev, report on test")
-    decision_eval_parser.add_argument("--model", required=True, help="Exact installed Ollama model name")
-    decision_eval_parser.add_argument("--endpoint", default="http://127.0.0.1:11434")
+    decision_eval_parser.add_argument("--architecture", choices=["single", "primary", "two_models", "cascade"], default="single",
+                                      help="single uses --model; the others use the decision configuration, with retrieval if it is active")
+    decision_eval_parser.add_argument("--config", help="Decision configuration; default configs/decision_pipeline.yaml")
+    decision_eval_parser.add_argument("--calibration", help="Calibration file to measure on this split (single only)")
+    decision_eval_parser.add_argument("--calibration-out", help="Write the calibration fitted on dev to this file")
+    decision_eval_parser.add_argument("--model", help="Exact installed Ollama model name (single only)")
+    decision_eval_parser.add_argument("--endpoint")
     decision_eval_parser.add_argument("--expected-digest")
     decision_eval_parser.add_argument("--mode", choices=["full", "screen_only"], default="full")
     decision_eval_parser.add_argument("--sample", type=int, help="Random number of texts; default all")
     decision_eval_parser.add_argument("--seed", type=int, default=0)
     decision_eval_parser.add_argument("--timeout", type=float, default=60.0)
     decision_eval_parser.add_argument("--out", required=True)
+
+    decision_parser = sub.add_parser("decision", help="Inspect models, disagreements and open human reviews")
+    decision_sub = decision_parser.add_subparsers(dest="decision_cmd", required=True)
+    decision_models = decision_sub.add_parser("models", help="Check which configured local models are installed; downloads nothing")
+    decision_models.add_argument("--config")
+    retrieval_parser = decision_sub.add_parser("retrieval-benchmark", help="Measure label retrieval on public human labels")
+    retrieval_parser.add_argument("--config")
+    retrieval_parser.add_argument("--embedding-model", required=True, help="Name of an entry in embedding_models")
+    retrieval_parser.add_argument("--data-dir", default="data/external/goemotions")
+    retrieval_parser.add_argument("--split", choices=["dev", "test"], required=True)
+    retrieval_parser.add_argument("--sample", type=int, help="Random number of texts; default all")
+    retrieval_parser.add_argument("--seed", type=int, default=0)
+    retrieval_parser.add_argument("--out", required=True)
+    compare_parser = decision_sub.add_parser("compare", help="Put decision-evaluate reports about the same texts side by side")
+    compare_parser.add_argument("reports", nargs="+")
+    for name, text in (("disagreements", "List decisions where two models differ"), ("reviews", "List decisions that wait for a human")):
+        decision_sub.add_parser(name, help=text).add_argument("--database", required=True)
+    adjudicate_decision = decision_sub.add_parser("adjudicate", help="Add a human decision; the machine decision stays unchanged")
+    adjudicate_decision.add_argument("event_id")
+    adjudicate_decision.add_argument("--database", required=True)
+    adjudicate_decision.add_argument("--adjudicator", required=True, help="Pseudonymous ID")
+    adjudicate_decision.add_argument("--decision", choices=["accept", "reject", "replace", "insufficient_evidence"], required=True)
+    adjudicate_decision.add_argument("--replacement", help="Label ID, only for replace")
+    adjudicate_decision.add_argument("--rationale", required=True)
+    adjudicate_decision.add_argument("--supersede", action="store_true", help="Add a newer decision to one already reviewed")
 
     verify_parser = sub.add_parser("verify", help="Run or inspect separate-model verification batches")
     verify_sub = verify_parser.add_subparsers(dest="verify_cmd", required=True)
@@ -552,8 +584,17 @@ def main() -> None:
                 raise SystemExit(1)
         elif args.annotate_cmd == "decision-run":
             from .decision_pipeline import load_question_set
-            from .decision_runs import load_candidate_tasks, run_decision_batch
-            if args.provider == "gemini":
+            from .decision_runs import load_candidate_tasks, run_cascade_batch, run_decision_batch
+            if args.config and not args.cascade:
+                raise ValueError("--config needs --cascade")
+            if args.cascade:
+                from .decision_config import build_cascade, load_decision_config
+                if args.provider != "ollama" or args.model or args.endpoint or args.expected_digest or args.allow_cloud or args.max_tasks is not None:
+                    raise ValueError("--cascade takes its local models and endpoint from the decision configuration only")
+                config = load_decision_config(args.config)
+                adapter = None
+                tasks = load_candidate_tasks(args.run_path)
+            elif args.provider == "gemini":
                 from .gemini_decisions import GeminiDecisionAdapter
                 if args.model or args.endpoint or args.expected_digest:
                     raise ValueError("--model, --endpoint and --expected-digest apply only to --provider ollama")
@@ -572,7 +613,10 @@ def main() -> None:
                     expected_digest=args.expected_digest, timeout_seconds=args.timeout,
                 ))
                 tasks = load_candidate_tasks(args.run_path)
-            report = run_decision_batch(args.database, tasks, adapter, load_question_set())
+            if adapter is None:
+                report = run_cascade_batch(args.database, tasks, build_cascade(config), load_question_set(), config_sha256=config.content_sha256)
+            else:
+                report = run_decision_batch(args.database, tasks, adapter, load_question_set())
             output = Path(args.out)
             output.parent.mkdir(parents=True, exist_ok=True)
             output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
@@ -778,17 +822,34 @@ def main() -> None:
         from .decision_pipeline import load_question_set
         from .ollama_decisions import OllamaDecisionAdapter, OllamaDecisionConfig
         from .reference_datasets import evaluate_reference, load_goemotions
+        from .decision_calibration import load_calibration
+        if args.calibration_out and args.split != "dev":
+            raise ValueError("Calibration may only be fitted on the dev split")
+        if args.architecture == "single":
+            if not args.model or args.config:
+                raise ValueError("--architecture single needs --model and takes no --config")
+            adapter = OllamaDecisionAdapter(OllamaDecisionConfig(
+                model=args.model, endpoint=args.endpoint or "http://127.0.0.1:11434", expected_digest=args.expected_digest, timeout_seconds=args.timeout,
+            ))
+        else:
+            from .decision_config import build_cascade, load_decision_config
+            if args.model or args.endpoint or args.expected_digest or args.calibration or args.mode != "full":
+                raise ValueError(f"--architecture {args.architecture} takes its settings from the decision configuration only")
+            adapter = build_cascade(load_decision_config(args.config), args.architecture)
         reference = load_goemotions(args.data_dir, args.split)
-        adapter = OllamaDecisionAdapter(OllamaDecisionConfig(
-            model=args.model, endpoint=args.endpoint, expected_digest=args.expected_digest, timeout_seconds=args.timeout,
-        ))
-        report = evaluate_reference(reference, adapter, load_question_set(), mode=args.mode, sample=args.sample, seed=args.seed)
+        report = evaluate_reference(reference, adapter, load_question_set(), mode=args.mode, sample=args.sample, seed=args.seed,
+                                    calibration=load_calibration(args.calibration) if args.calibration else None)
+        if args.calibration_out:
+            Path(args.calibration_out).parent.mkdir(parents=True, exist_ok=True)
+            Path(args.calibration_out).write_text(json.dumps(report["calibration_fit"], indent=2) + "\n", encoding="utf-8")
         output = Path(args.out)
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         print(json.dumps(report, indent=2))
         if report["failures"]:
             raise SystemExit(1)
+    elif args.cmd == "decision":
+        _decision_command(args)
     elif args.cmd == "verify":
         from .annotation_runs import run_local_batch
         from .local_model import LocalModelConfig
@@ -868,6 +929,49 @@ def main() -> None:
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         print(json.dumps(report, indent=2))
+
+
+def _decision_command(args: argparse.Namespace) -> None:
+    from .decision_config import check_models, load_decision_config
+    from .decision_history import adjudicate, disagreements, pending_reviews
+    from .decision_pipeline import load_question_set
+    if args.decision_cmd == "models":
+        report = check_models(load_decision_config(args.config))
+    elif args.decision_cmd == "compare":
+        from .reference_datasets import compare_reports
+        report = compare_reports([json.loads(Path(path).read_text(encoding="utf-8")) for path in args.reports])
+    elif args.decision_cmd == "retrieval-benchmark":
+        import random
+        from .label_retrieval import benchmark_retrieval
+        from .reference_datasets import load_goemotions
+        config = load_decision_config(args.config)
+        if args.embedding_model not in config.data["embedding_models"]:
+            raise ValueError(f"Unknown embedding model; configured: {sorted(config.data['embedding_models'])}")
+        reference = load_goemotions(args.data_dir, args.split)
+        examples = [example for example in reference.examples if example.labels]
+        if args.sample is not None:
+            examples = random.Random(args.seed).sample(examples, args.sample)
+        report = {
+            "dataset": reference.dataset, "split": reference.split, "seed": args.seed,
+            **benchmark_retrieval(examples, load_question_set(), config.embedding_adapter(args.embedding_model)),
+            "limitations": ["English only.", "Only four of the 13 labels have human references."],
+        }
+        Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.out).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    else:
+        if not Path(args.database).is_file():
+            raise ValueError(f"Database not found: {args.database}")
+        with AnnotationDatabase(args.database) as db:
+            if args.decision_cmd == "disagreements":
+                report = [{key: event[key] for key in ("event_id", "task_id", "label_id", "status", "reason")} for event in disagreements(db)]
+            elif args.decision_cmd == "reviews":
+                report = pending_reviews(db)
+            else:
+                report = {"event_id": adjudicate(
+                    db, args.event_id, load_question_set(), adjudicator=args.adjudicator, decision=args.decision,
+                    rationale=args.rationale, replacement=args.replacement, supersede=args.supersede,
+                )}
+    print(json.dumps(report, indent=2, ensure_ascii=False))
 
 
 if __name__ == "__main__":

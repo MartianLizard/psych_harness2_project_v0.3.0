@@ -16,6 +16,10 @@ Results and generated texts change; do not compare them with earlier runs.
 - Added `annotate decision-run`: a decision model screens 13 labels, picks the best sentence and says how it is stated; code copies the exact quote and applies fixed rules. Label wording and thresholds are unreviewed drafts.
 - Added an adapter for Google's Gemini Decision 2, locked by default and limited to texts of a validated synthetic run.
 - Added `decision-evaluate`, which compares a local model with GoEmotions human labels for four of the 13 labels. No model has been evaluated yet.
+- Added an adaptive local pipeline (`decision-run --cascade`): optional label search with local embeddings, a blind second model, a verifier, fixed rules and an append-only history (database migration 6).
+- Added the `decision` commands: check models, benchmark label search, compare reports, list disagreements and open reviews, and add human decisions.
+- `decision-evaluate` also reports AUROC, calibration quality and F1 intervals, and fits calibration on `dev`. Label questions (version 2) now have definitions, examples and related labels.
+- Local requests reuse one opener, which saves about 50 ms each.
 - Added `python -m psychbench` and a GitHub Actions test workflow.
 
 ## 0.3.0 — 2026-12-25

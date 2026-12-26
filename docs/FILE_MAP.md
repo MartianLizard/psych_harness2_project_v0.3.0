@@ -32,6 +32,14 @@
 | `src/psychbench/ollama_decisions.py` | Loopback Ollama `/v1/systemone` adapter; refuses remote models | Tested with a simulated server only |
 | `src/psychbench/gemini_decisions.py` | Gemini Decision 2 adapter for validated synthetic runs | Locked by default; tested with a simulated server only |
 | `src/psychbench/decision_pipeline.py` | Sentence splitting, screening, quote location, status check and rules | Implemented; label quality unknown |
+| `configs/decision_pipeline.yaml` | Local models, roles, label search and routing | Unfitted placeholders; model names are examples |
+| `src/psychbench/decision_config.py` | Strict loading of that file | Implemented |
+| `src/psychbench/ollama_client.py` | Shared Ollama requests and local-model check | Tested with a simulated server only |
+| `src/psychbench/ollama_embeddings.py` | Local embeddings with cache and space check | Tested with a simulated server only |
+| `src/psychbench/label_retrieval.py` | Candidate labels by similarity, and its benchmark | Implemented; off by default |
+| `src/psychbench/decision_cascade.py` | Second opinion, verifier, correction and final rules | Implemented; benefit unknown |
+| `src/psychbench/decision_history.py` | Append-only history and human decisions | Implemented |
+| `src/psychbench/decision_calibration.py` | Per-model, per-label calibration | Implemented; nothing fitted on a real model |
 | `src/psychbench/decision_runs.py` | Batch execution and persistence for `annotate decision-run` | Implemented |
 | `src/psychbench/reference_datasets.py` | `decision-evaluate` against local GoEmotions files | Implemented; no real model evaluated |
 | `src/psychbench/calibration_workflow.py` | Held-out temperature/isotonic fitting, evaluation and provenance | Persisted datasets and runs use the annotation SQLite schema; resampling-unit selection remains the researcher's responsibility |

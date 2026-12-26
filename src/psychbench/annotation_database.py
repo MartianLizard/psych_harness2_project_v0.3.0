@@ -17,7 +17,7 @@ from typing import Any, Iterable
 
 from jsonschema import Draft202012Validator
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 allowed_decisions = {"accepted", "corrected", "insufficient_evidence", "no_consensus"}
 
 
@@ -370,6 +370,37 @@ MIGRATIONS = {
         JOIN interactions i ON i.interaction_id=ip.interaction_id
         JOIN participant_roles pr ON pr.participant_id=ip.participant_id
         WHERE ip.person_id IS NOT NULL;
+    """,
+    6: """
+    CREATE TABLE decision_events (
+        event_id TEXT PRIMARY KEY,
+        batch_run_id TEXT NOT NULL REFERENCES model_batch_runs(batch_run_id) ON DELETE RESTRICT,
+        task_id TEXT NOT NULL REFERENCES annotation_tasks(task_id) ON DELETE RESTRICT,
+        claim_id TEXT,
+        label_id TEXT,
+        ontology_version TEXT NOT NULL,
+        question_version TEXT NOT NULL,
+        event_type TEXT NOT NULL CHECK (event_type IN
+            ('retrieval', 'model_call', 'label_prediction', 'verification', 'arbitration', 'human_adjudication')),
+        stage TEXT NOT NULL,
+        parent_event_id TEXT REFERENCES decision_events(event_id) ON DELETE RESTRICT,
+        model_json TEXT,
+        raw_score REAL CHECK (raw_score IS NULL OR raw_score BETWEEN 0.0 AND 1.0),
+        calibrated_score REAL CHECK (calibrated_score IS NULL OR calibrated_score BETWEEN 0.0 AND 1.0),
+        status TEXT,
+        reason TEXT,
+        input_sha256 TEXT,
+        output_sha256 TEXT,
+        payload_json TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    );
+
+    CREATE INDEX decision_events_task_idx ON decision_events(task_id, label_id, event_type);
+    CREATE INDEX decision_events_parent_idx ON decision_events(parent_event_id);
+    CREATE TRIGGER decision_events_no_update BEFORE UPDATE ON decision_events
+        BEGIN SELECT RAISE(ABORT, 'decision_events is append-only'); END;
+    CREATE TRIGGER decision_events_no_delete BEFORE DELETE ON decision_events
+        BEGIN SELECT RAISE(ABORT, 'decision_events is append-only'); END;
     """,
 }
 

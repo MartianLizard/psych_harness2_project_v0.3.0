@@ -5,6 +5,8 @@
 **Tests:** `tests/test_case_graph.py`, `tests/test_identity_vault.py`  
 **Constraint:** Person identity is separate from semantic similarity. Pseudonyms are HMAC-derived in a separate vault; the analytical database never sees raw identifiers or the HMAC key.
 
+**Note:** "CBM" here means *case-based model*. A concept bottleneck (small set of concepts that all decisions must pass through) is not part of this project; it could later serve as a comparison baseline.
+
 ---
 
 ## 1. Entity model

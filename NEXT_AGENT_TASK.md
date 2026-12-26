@@ -1,8 +1,8 @@
 # Next-agent task — continue from PsychBench v0.3.0 + offline pipeline additions
 
 **Baseline:** the audit-fix commit on `fix/audit-findings` (see `CHANGELOG.md`, Unreleased)
-**Test result:** 318 passed, 2 skipped (optional real-server integration)
-**Schema check:** 20 JSON schemas valid; 9 YAML files parsed; local-only config enforced
+**Test result:** 386 passed, 2 skipped (optional real-server integration)
+**Schema check:** 20 JSON schemas valid; 12 YAML files parsed; local-only config enforced
 
 ## Read first
 
@@ -30,6 +30,18 @@ Generate a new run path (never reuse an existing run):
 .venv/bin/python -m psychbench generate --seed 41 --people 5 --texts-per-person 3 --out runs/agent-smoke-001
 .venv/bin/python -m psychbench validate runs/agent-smoke-001
 ```
+
+## Decision pipeline: next steps
+
+The code for retrieval, several models, verification, history and calibration exists and is tested with simulated servers only. **No real model has run.** In order:
+
+1. On the target machine, install Ollama and the chosen models by hand, then run `psychbench decision models`.
+2. Run `decision-evaluate --split dev` for each single model, then for `primary`, `two_models` and `cascade`. Compare them with `psychbench decision compare`.
+3. Keep a stage only if it helps on `dev`. Fit thresholds and calibration on `dev`; report on `test` once.
+4. Have an expert review `data/decision_questions.yaml` (questions, definitions, examples).
+5. Find or make human labels for concern themes and quotes; public data covers four of the 13 labels.
+
+Open: a learned model over several models' scores and fine-tuning (both need more human labels), a comparison with the deterministic and concept-bottleneck baselines, languages other than English, tasks with several texts.
 
 ## Priority order (dependency order)
 

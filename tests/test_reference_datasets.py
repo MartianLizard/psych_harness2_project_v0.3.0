@@ -7,7 +7,9 @@ import yaml
 
 from psychbench import cli, reference_datasets
 from psychbench.decision_pipeline import ROOT, load_question_set
+from psychbench.decision_cascade import Cascade
 from psychbench.reference_datasets import (
+    compare_reports,
     evaluate_reference,
     load_goemotions,
     suggest_thresholds,
@@ -156,3 +158,80 @@ def test_command_writes_a_report(tmp_path, ollama, monkeypatch):
                                       "--model", "tiny", "--endpoint", ollama.url, "--out", str(tmp_path / "r.json")])
     cli.main()
     assert json.loads((tmp_path / "r.json").read_text())["evaluated_examples"] == 2
+
+
+def _cascade(ollama, first, second=None, verifier=None):
+    """Three simulated models on one server, told apart by name."""
+    scripts = {"one:latest": first, "two:latest": second, "three:latest": verifier}
+    ollama.models = [{"name": name, "model": name, "digest": name, "capabilities": ["decision"]} for name in scripts]
+
+    def respond(body):
+        if "disposition" not in body["questions"]:
+            return _by_text(scripts[body["model"]])(body)
+        checks = {"supported": 0.1, "speaker": 0.9, "context": 0.9, "beyond_evidence": 0.1, "context_missing": 0.1, "competing": 0.1}
+        options = body["questions"]["disposition"]["criteria"]
+        answers = {key: {"type": "noul", "noul": value} for key, value in checks.items()}
+        answers["disposition"] = {"type": "choice", "choice": "reject", "confidence": 1.0, "probabilities": {o: float(o == "reject") for o in options}}
+        return {"model": body["model"], "answers": answers}
+
+    ollama.respond = respond
+    roles = [ollama.adapter(model=name) for name, script in zip(("one", "two", "three"), scripts.values()) if script is not None]
+    return Cascade(*roles)
+
+
+def test_effect_of_the_verifier_is_measured(tmp_path, ollama):
+    # The first model proposes sad for a true and a false text, both just above the limit; the second says no, the verifier rejects.
+    cascade = _cascade(ollama, {("I", "sad"): 0.82, ("The", "sad"): 0.82}, {}, {})
+    report = evaluate_reference(_load(tmp_path), cascade, load_question_set())
+    assert report["effect_of_later_stages"] == {
+        "primary_proposals": 2, "wrong_proposals": 1, "error_detection_rate": 1.0, "false_rejection_rate": 1.0, "correct_sent_to_human_rate": 0.0}
+    assert report["model_agreement_rate"] == 0.0 and report["second_opinions"] == 2
+    assert list(report["models"]) == ["primary", "secondary", "verifier"] and report["models_independent"] is False
+    assert report["per_label"][SAD]["recall"] == 0.0
+
+
+def test_reports_are_compared_only_for_the_same_texts(tmp_path, ollama):
+    reference = _load(tmp_path)
+    single = evaluate_reference(reference, _cascade(ollama, {("I", "sad"): 0.9}), load_question_set())
+    other = evaluate_reference(reference, _cascade(ollama, {("The", "sad"): 0.9}), load_question_set())
+    first, second = compare_reports([single, other])
+    assert first["f1_by_label"][SAD]["f1"] == 1.0 and second["f1_by_label"][SAD]["f1"] == 0.0
+    part = evaluate_reference(reference, ollama.adapter(model="one"), load_question_set(), sample=2, seed=1)
+    with pytest.raises(ValueError, match="sample_sha256"):
+        compare_reports([single, part])
+    with pytest.raises(ValueError, match="two"):
+        compare_reports([single])
+
+
+def test_quality_values_are_kept_apart(tmp_path, ollama):
+    ollama.respond = _by_text({("I", "sad"): 0.9, ("This", "sad"): 0.5})
+    row = evaluate_reference(_load(tmp_path), ollama.adapter(), load_question_set())["per_label"][SAD]
+    assert row["auroc"] == 1.0 and row["raw_score_quality"]["brier"] == pytest.approx((0.01 + 0.25) / 3)
+    assert row["calibrated_score_quality"] is None
+    assert row["decided_share"] == pytest.approx(2 / 3) and row["accuracy_when_decided"] == 1.0
+    assert row["f1_95_percent_interval"][0] <= row["f1"] <= row["f1_95_percent_interval"][1]
+
+
+def test_calibration_command_uses_dev_and_is_applied_to_test(tmp_path, ollama, monkeypatch):
+    # 60 true texts score 0.9, 60 of 120 others too: a raw 0.9 is right half of the time.
+    lines = [f"I number{i}\t25\tid{i}\n" for i in range(60)] + [f"I other{i}\t27\tx{i}\n" for i in range(60)] + [f"No{i}\t27\ty{i}\n" for i in range(60)]
+    directory, mapping = _dataset(tmp_path, dev="".join(lines))
+    original = load_goemotions
+    monkeypatch.setattr(reference_datasets, "load_goemotions", lambda path, split: original(path, split, mapping))
+    ollama.respond = _by_text({("I", "sad"): 0.9, ("Down", "sad"): 0.9})
+
+    def command(split, *extra):
+        monkeypatch.setattr(sys, "argv", ["psychbench", "decision-evaluate", "--data-dir", str(directory), "--split", split, "--model", "tiny",
+                                          "--mode", "screen_only", "--endpoint", ollama.url, "--out", str(tmp_path / "r.json"), *map(str, extra)])
+        cli.main()
+        return json.loads((tmp_path / "r.json").read_text())
+
+    fit = tmp_path / "calibration.json"
+    dev = command("dev", "--calibration-out", fit)
+    assert SAD not in dev["calibration_skipped"] and FRUSTRATED in dev["calibration_skipped"]
+    test = command("test", "--calibration", fit)
+    assert test["calibration_fit"] is None
+    # "Down again." is sad: calibrated 0.5; "same WORDS." is mapped to optimism and scores 0.
+    assert test["per_label"][SAD]["calibrated_score_quality"]["brier"] == pytest.approx(0.125)
+    with pytest.raises((SystemExit, ValueError)):
+        command("test", "--calibration-out", fit)
