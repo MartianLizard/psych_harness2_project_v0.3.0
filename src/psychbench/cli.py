@@ -193,9 +193,10 @@ def build_parser() -> argparse.ArgumentParser:
     local_parser.add_argument("--timeout", type=float, default=30.0)
     local_parser.add_argument("--out", required=True)
 
+    reference_names = ["goemotions", "empathetic_dialogues", "mfrc", "loneliness", "appraisal_enisear"]
     decision_eval_parser = sub.add_parser("decision-evaluate", help="Compare a local decision model with public human labels")
-    decision_eval_parser.add_argument("--dataset", choices=["goemotions"], default="goemotions")
-    decision_eval_parser.add_argument("--data-dir", default="data/external/goemotions", help="Folder with the reviewed local files; nothing is downloaded")
+    decision_eval_parser.add_argument("--dataset", choices=reference_names, default="goemotions")
+    decision_eval_parser.add_argument("--data-dir", help="Folder with the reviewed local files, default data/external/<dataset>; nothing is downloaded")
     decision_eval_parser.add_argument("--split", choices=["dev", "test"], required=True, help="Tune on dev, report on test")
     decision_eval_parser.add_argument("--architecture", choices=["single", "primary", "two_models", "cascade"], default="single",
                                       help="single uses --model; the others use the decision configuration, with retrieval if it is active")
@@ -218,7 +219,8 @@ def build_parser() -> argparse.ArgumentParser:
     retrieval_parser = decision_sub.add_parser("retrieval-benchmark", help="Measure label retrieval on public human labels")
     retrieval_parser.add_argument("--config")
     retrieval_parser.add_argument("--embedding-model", required=True, help="Name of an entry in embedding_models")
-    retrieval_parser.add_argument("--data-dir", default="data/external/goemotions")
+    retrieval_parser.add_argument("--dataset", choices=reference_names, default="goemotions")
+    retrieval_parser.add_argument("--data-dir", help="Default data/external/<dataset>")
     retrieval_parser.add_argument("--split", choices=["dev", "test"], required=True)
     retrieval_parser.add_argument("--sample", type=int, help="Random number of texts; default all")
     retrieval_parser.add_argument("--seed", type=int, default=0)
@@ -821,7 +823,7 @@ def main() -> None:
     elif args.cmd == "decision-evaluate":
         from .decision_pipeline import load_question_set
         from .ollama_decisions import OllamaDecisionAdapter, OllamaDecisionConfig
-        from .reference_datasets import evaluate_reference, load_goemotions
+        from .reference_datasets import evaluate_reference, load_reference
         from .decision_calibration import load_calibration
         if args.calibration_out and args.split != "dev":
             raise ValueError("Calibration may only be fitted on the dev split")
@@ -836,7 +838,7 @@ def main() -> None:
             if args.model or args.endpoint or args.expected_digest or args.calibration or args.mode != "full":
                 raise ValueError(f"--architecture {args.architecture} takes its settings from the decision configuration only")
             adapter = build_cascade(load_decision_config(args.config), args.architecture)
-        reference = load_goemotions(args.data_dir, args.split)
+        reference = load_reference(args.dataset, args.split, args.data_dir)
         report = evaluate_reference(reference, adapter, load_question_set(), mode=args.mode, sample=args.sample, seed=args.seed,
                                     calibration=load_calibration(args.calibration) if args.calibration else None)
         if args.calibration_out:
@@ -943,18 +945,18 @@ def _decision_command(args: argparse.Namespace) -> None:
     elif args.decision_cmd == "retrieval-benchmark":
         import random
         from .label_retrieval import benchmark_retrieval
-        from .reference_datasets import load_goemotions
+        from .reference_datasets import load_reference
         config = load_decision_config(args.config)
         if args.embedding_model not in config.data["embedding_models"]:
             raise ValueError(f"Unknown embedding model; configured: {sorted(config.data['embedding_models'])}")
-        reference = load_goemotions(args.data_dir, args.split)
+        reference = load_reference(args.dataset, args.split, args.data_dir)
         examples = [example for example in reference.examples if example.labels]
         if args.sample is not None:
             examples = random.Random(args.seed).sample(examples, args.sample)
         report = {
             "dataset": reference.dataset, "split": reference.split, "seed": args.seed,
             **benchmark_retrieval(examples, load_question_set(), config.embedding_adapter(args.embedding_model)),
-            "limitations": ["English only.", "Only four of the 13 labels have human references."],
+            "limitations": ["English only.", *reference.limitations],
         }
         Path(args.out).parent.mkdir(parents=True, exist_ok=True)
         Path(args.out).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")

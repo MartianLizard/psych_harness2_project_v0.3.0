@@ -1,4 +1,4 @@
-"""Evaluate label decisions against a public human-labelled dataset.
+"""Evaluate label decisions against public human-labelled datasets.
 
 Only local files with a known checksum are read; nothing is downloaded. Texts
 are real people's posts: they go to a loopback model only, and reports hold
@@ -6,12 +6,18 @@ counts and metrics, never texts or source IDs.
 """
 from __future__ import annotations
 
+import ast
+import csv
 import hashlib
+import io
 import random
+import tarfile
 import time
+import zipfile
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any, Callable, Mapping, Sequence
 
 import yaml
 
@@ -42,6 +48,11 @@ class ReferenceSplit:
     label_ids: tuple[str, ...]
     examples: tuple[ReferenceExample, ...]
     excluded_overlap: int
+    limitations: tuple[str, ...] = ()
+
+
+# One row: text, the dataset's own labels, source ID.
+Row = tuple[str, set[str], str]
 
 
 def _normalized(text: str) -> str:
@@ -77,6 +88,15 @@ def load_goemotions(directory: str | Path, split: str, mapping_path: str | Path 
                 raise ValueError(f"{path.name} line {number} has an unknown label")
             rows[name].append((fields[0], {names[int(index)] for index in indices}, fields[2]))
 
+    return _reference_split(config["dataset"], split, rows, mapping, config["files"][split]["sha256"], raw_mapping, (
+        "Short, public Reddit comments; models may have seen them in training.",
+    ))
+
+
+def _reference_split(
+    dataset: str, split: str, rows: Mapping[str, list[Row]], mapping: Mapping[str, set[str]],
+    file_sha256: str, raw_mapping: bytes, limitations: Sequence[str],
+) -> ReferenceSplit:
     selected = rows[split]
     if split == "dev":
         # Tuning must never see a text that is later used for the final test.
@@ -84,7 +104,7 @@ def load_goemotions(directory: str | Path, split: str, mapping_path: str | Path 
         selected = [row for row in selected if _normalized(row[0]) not in test_texts]
     examples = []
     for text, sources, source_id in selected:
-        digest = hashlib.sha256(f"goemotions:{split}:{source_id}".encode("utf-8")).hexdigest()[:32]
+        digest = hashlib.sha256(f"{dataset}:{split}:{source_id}".encode("utf-8")).hexdigest()[:32]
         examples.append(ReferenceExample(
             task={
                 "schema_version": "1.0", "task_id": f"task_{digest}", "task_type": "single_text", "language": "en",
@@ -94,10 +114,101 @@ def load_goemotions(directory: str | Path, split: str, mapping_path: str | Path 
             labels=frozenset(label for label, wanted in mapping.items() if wanted & sources),
         ))
     return ReferenceSplit(
-        dataset=config["dataset"], split=split, file_sha256=config["files"][split]["sha256"],
+        dataset=dataset, split=split, file_sha256=file_sha256,
         mapping_sha256=hashlib.sha256(raw_mapping).hexdigest(), label_ids=tuple(mapping),
-        examples=tuple(examples), excluded_overlap=len(rows[split]) - len(selected),
+        examples=tuple(examples), excluded_overlap=len(rows[split]) - len(selected), limitations=tuple(limitations),
     )
+
+
+def _csv_rows(raw: bytes, delimiter: str = ",") -> list[dict[str, str]]:
+    return list(csv.DictReader(io.StringIO(raw.decode("utf-8"), newline=""), delimiter=delimiter))
+
+
+def _halves(rows: Sequence[Row]) -> dict[str, list[Row]]:
+    """A fixed split by text, so equal texts always land in the same half."""
+    result: dict[str, list[Row]] = {name: [] for name in SPLITS}
+    for row in rows:
+        result[SPLITS[hashlib.sha256(_normalized(row[0]).encode("utf-8")).digest()[0] % 2]].append(row)
+    return result
+
+
+def _read_empathetic_dialogues(files: Mapping[str, bytes]) -> dict[str, list[Row]]:
+    raw, = files.values()
+    result = {}
+    with tarfile.open(fileobj=io.BytesIO(raw)) as archive:  # Read in memory; nothing is extracted.
+        for split, name in zip(SPLITS, ("valid", "test"), strict=True):
+            conversations: dict[str, Row] = {}
+            # The files have no CSV quoting: commas inside a text are written as _comma_.
+            for line in archive.extractfile(f"empatheticdialogues/{name}.csv").read().decode("utf-8").split("\n")[1:]:
+                if line:
+                    source_id, _, label, situation = line.split(",")[:4]
+                    conversations.setdefault(source_id, (situation.replace("_comma_", ",").strip(), {label}, source_id))
+            result[split] = list(conversations.values())
+    return result
+
+
+def _read_mfrc(files: Mapping[str, bytes]) -> dict[str, list[Row]]:
+    raw, = files.values()
+    raters: dict[str, dict[str, set[str]]] = {}
+    for row in _csv_rows(raw):
+        raters.setdefault(row["text"], {}).setdefault(row["annotator"], set()).update(row["annotation"].split(","))
+    rows = []
+    for text, by_rater in raters.items():
+        votes = Counter(label for labels in by_rater.values() for label in labels)
+        rows.append((text, {label for label, count in votes.items() if count >= 2}, text))
+    return _halves(rows)
+
+
+def _read_loneliness(files: Mapping[str, bytes]) -> dict[str, list[Row]]:
+    parts = {
+        name: [(f"{row['title']}\n{row['text']}".strip(), set(ast.literal_eval(row["t1_label"])), f"{name}:{number}") for number, row in enumerate(_csv_rows(raw))]
+        for name, raw in files.items()
+    }
+    return {"dev": parts["train_data.csv"] + parts["validation_data.csv"], "test": parts["test_data.csv"]}
+
+
+def _read_appraisal_enisear(files: Mapping[str, bytes]) -> dict[str, list[Row]]:
+    raw, = files.values()
+    with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+        table = _csv_rows(archive.read("emotion_appraisal_corpus.tsv"), "\t")
+    rows = []
+    for row in table:
+        labels = {name for name, holds in (("not_certain", int(row["Certainty"]) <= 1), ("not_changeable", int(row["Circumstance"]) >= 2)) if holds}
+        rows.append((row["Sentence"], labels or {"neither"}, row["Sentence_id"]))
+    return _halves(rows)
+
+
+READERS: dict[str, Callable[[Mapping[str, bytes]], dict[str, list[Row]]]] = {
+    "empathetic_dialogues": _read_empathetic_dialogues,
+    "mfrc": _read_mfrc,
+    "loneliness": _read_loneliness,
+    "appraisal_enisear": _read_appraisal_enisear,
+}
+DATASETS = ("goemotions", *READERS)
+
+
+def load_reference(dataset: str, split: str, directory: str | Path | None = None, mapping_path: str | Path | None = None) -> ReferenceSplit:
+    """Load a reviewed local dataset; the default folder is ``data/external/<dataset>``."""
+    if dataset not in DATASETS or split not in SPLITS:
+        raise ValueError(f"dataset must be one of {DATASETS} and split one of {SPLITS}")
+    directory = Path(directory or Path("data") / "external" / dataset)
+    if dataset == "goemotions":
+        return load_goemotions(directory, split, mapping_path)
+    raw_mapping = Path(mapping_path or ROOT / "data" / "reference_mappings.yaml").read_bytes()
+    config = yaml.safe_load(raw_mapping)["datasets"][dataset]
+    files = {name: (directory / name).read_bytes() for name in config["files"]}
+    for name, expected in config["files"].items():
+        if hashlib.sha256(files[name]).hexdigest() != expected:
+            raise ValueError(f"Checksum mismatch; not the reviewed dataset file: {directory / name}")
+    known = set(config["source_labels"])
+    mapping = {label: set(sources) for label, sources in config["mapping"].items()}
+    if not mapping or any(not sources or not sources <= known for sources in mapping.values()):
+        raise ValueError("Mapping refers to unknown dataset labels")
+    rows = {name: [row for row in part if row[0]] for name, part in READERS[dataset](files).items()}
+    if any(not labels <= known for part in rows.values() for _, labels, _ in part):
+        raise ValueError("The dataset contains an unknown label")
+    fingerprint = hashlib.sha256("".join(config["files"].values()).encode("utf-8")).hexdigest()
+    return _reference_split(dataset, split, rows, mapping, fingerprint, raw_mapping, config["limitations"])
 
 
 def _rates(predicted: Sequence[bool], actual: Sequence[bool]) -> dict[str, float | None]:
@@ -311,7 +422,7 @@ def evaluate_reference(
         "limitations": [
             "The label mapping is approximate and unreviewed.",
             "Review items count as not predicted in precision, recall and F1.",
-            "Not tested: concern themes, calm, and whether the chosen quote is right.",
-            "Short, public Reddit comments; models may have seen them in training.",
+            f"Not tested: whether the chosen quote is right, and {len(questions.labels) - len(labels)} labels this dataset does not cover.",
+            *reference.limitations,
         ],
     }

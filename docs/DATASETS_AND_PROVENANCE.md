@@ -56,4 +56,18 @@ CODIPAD, CBT-Bench, TherapistQA/Therapist Q&A and earlier cognitive-distortion c
 
 ## 6. Current status
 
-All dataset permissions are `unverified` in this scaffold, except GoEmotions: its source and licence were checked on 2026-12-26 for local evaluation (see `data/dataset_registry.yaml`; human sign-off pending). The user asked for inclusion in design, not automatic acquisition. Do not download until current source, licence and privacy terms are checked. Do not assume open GitHub availability means unrestricted reuse.
+Five datasets were source-checked on 2026-12-26 and are used for local evaluation only; human sign-off is pending. Files are in git-ignored `data/external/`. All other entries stay unverified or blocked.
+
+| Dataset | Labels it can test | Fit |
+|---|---|---|
+| GoEmotions | sad, anxious, frustrated, hopeful | Good |
+| EmpatheticDialogues | the same, plus calm and belonging | Feeling was given to the writer |
+| MFRC | fairness | Moral views, not personal concerns |
+| Loneliness causes | belonging | Good, but small |
+| Appraisal-enISEAR | uncertainty, loss of control | Weak |
+
+**Still without human labels:** rejection, failure, competence, safety, and the chosen quotes.
+
+The Unhealthy Comments Corpus (hostile, dismissive, condescending and others) is stored locally but not connected, because the ontology has no such labels. No source for defensiveness was found.
+
+Do not download a dataset until its source, licence and privacy terms are checked. Open availability does not mean unrestricted reuse.

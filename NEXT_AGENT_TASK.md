@@ -1,8 +1,8 @@
 # Next-agent task — continue from PsychBench v0.3.0 + offline pipeline additions
 
 **Baseline:** the audit-fix commit on `fix/audit-findings` (see `CHANGELOG.md`, Unreleased)
-**Test result:** 386 passed, 2 skipped (optional real-server integration)
-**Schema check:** 20 JSON schemas valid; 12 YAML files parsed; local-only config enforced
+**Test result:** 396 passed, 2 skipped (optional real-server integration)
+**Schema check:** 20 JSON schemas valid; 13 YAML files parsed; local-only config enforced
 
 ## Read first
 
@@ -39,7 +39,7 @@ The code for retrieval, several models, verification, history and calibration ex
 2. Run `decision-evaluate --split dev` for each single model, then for `primary`, `two_models` and `cascade`. Compare them with `psychbench decision compare`.
 3. Keep a stage only if it helps on `dev`. Fit thresholds and calibration on `dev`; report on `test` once.
 4. Have an expert review `data/decision_questions.yaml` (questions, definitions, examples).
-5. Find or make human labels for concern themes and quotes; public data covers four of the 13 labels.
+5. Find or make human labels for rejection, failure, competence, safety and quotes; the local public data covers the other nine labels, some only weakly (see `docs/DATASETS_AND_PROVENANCE.md`).
 
 Open: a learned model over several models' scores and fine-tuning (both need more human labels), a comparison with the deterministic and concept-bottleneck baselines, languages other than English, tasks with several texts.
 

@@ -114,7 +114,7 @@ psychbench annotate decision-run runs/demo-001 --database annotations.sqlite \
 
 Gemini Decision 2 is locked by default. It needs `gemini_synthetic_decisions_enabled: true` in `configs/safety.yaml`, `GEMINI_API_KEY`, and `--provider gemini --allow-cloud --max-tasks N`. It sends the texts of one validated synthetic run to Google and may cost money.
 
-To compare a local model with human labels, place the two files listed in `data/goemotions_mapping.yaml` in `data/external/goemotions/`. Tune on `dev`, enter the suggested thresholds under `per_model`, then report on `test` once.
+To compare a local model with human labels, place the files listed in `data/goemotions_mapping.yaml` or `data/reference_mappings.yaml` in `data/external/<dataset>/` and choose one with `--dataset`. Tune on `dev`, enter the suggested thresholds under `per_model`, then report on `test` once.
 
 ```bash
 psychbench decision-evaluate --split dev --mode screen_only --model exact-ollama-name:tag --out reports/dev.json

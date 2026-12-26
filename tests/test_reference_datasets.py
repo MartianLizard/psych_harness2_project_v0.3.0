@@ -1,6 +1,9 @@
 import hashlib
+import io
 import json
 import sys
+import tarfile
+import zipfile
 
 import pytest
 import yaml
@@ -12,6 +15,7 @@ from psychbench.reference_datasets import (
     compare_reports,
     evaluate_reference,
     load_goemotions,
+    load_reference,
     suggest_thresholds,
 )
 from test_decision_pipeline import ScriptedAdapter
@@ -153,7 +157,7 @@ def test_real_texts_only_go_to_a_local_model(tmp_path):
 def test_command_writes_a_report(tmp_path, ollama, monkeypatch):
     directory, mapping = _dataset(tmp_path)
     original = load_goemotions
-    monkeypatch.setattr(reference_datasets, "load_goemotions", lambda path, split: original(path, split, mapping))
+    monkeypatch.setattr(reference_datasets, "load_goemotions", lambda path, split, _=None: original(path, split, mapping))
     monkeypatch.setattr(sys, "argv", ["psychbench", "decision-evaluate", "--data-dir", str(directory), "--split", "test",
                                       "--model", "tiny", "--endpoint", ollama.url, "--out", str(tmp_path / "r.json")])
     cli.main()
@@ -217,7 +221,7 @@ def test_calibration_command_uses_dev_and_is_applied_to_test(tmp_path, ollama, m
     lines = [f"I number{i}\t25\tid{i}\n" for i in range(60)] + [f"I other{i}\t27\tx{i}\n" for i in range(60)] + [f"No{i}\t27\ty{i}\n" for i in range(60)]
     directory, mapping = _dataset(tmp_path, dev="".join(lines))
     original = load_goemotions
-    monkeypatch.setattr(reference_datasets, "load_goemotions", lambda path, split: original(path, split, mapping))
+    monkeypatch.setattr(reference_datasets, "load_goemotions", lambda path, split, _=None: original(path, split, mapping))
     ollama.respond = _by_text({("I", "sad"): 0.9, ("Down", "sad"): 0.9})
 
     def command(split, *extra):
@@ -235,3 +239,111 @@ def test_calibration_command_uses_dev_and_is_applied_to_test(tmp_path, ollama, m
     assert test["per_label"][SAD]["calibrated_score_quality"]["brier"] == pytest.approx(0.125)
     with pytest.raises((SystemExit, ValueError)):
         command("test", "--calibration-out", fit)
+
+
+# --- other datasets, with invented texts in the original file formats
+
+def _archive_ed():
+    head = "conv_id,utterance_idx,context,prompt,speaker_idx,utterance,selfeval,tags\n"
+    parts = {
+        "valid": head + "c1,1,lonely,Nobody called_comma_ again.,0,x_comma_ y,5|5,\nc1,2,lonely,Nobody called_comma_ again.,1,z,5|5,\nc2,1,proud,I won.,0,x,5|5,\n",
+        "test": head + "c3,1,content,Tea and rain.,0,x,5|5,\n",
+    }
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
+        for name, text in parts.items():
+            info = tarfile.TarInfo(f"empatheticdialogues/{name}.csv")
+            info.size = len(text.encode())
+            archive.addfile(info, io.BytesIO(text.encode()))
+    return buffer.getvalue()
+
+
+def _archive_appraisal():
+    buffer = io.BytesIO()
+    rows = ["Sentence_id\tPrior_Emotion\tSentence\tAttention\tCertainty\tEffort\tPleasant\tResponsibility\tControl\tCircumstance",
+            '1\tFear\tI felt ... "lost".\t3\t1\t3\t0\t0\t0\t2', "2\tJoy\tI felt ... at home.\t3\t2\t3\t0\t0\t0\t1"]
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("emotion_appraisal_corpus.tsv", "\r\n".join(rows) + "\r\n")
+    return buffer.getvalue()
+
+
+LONELY = "example_id,title,text,t1_label\n"
+SMALL = {
+    "empathetic_dialogues": {"empatheticdialogues.tar.gz": _archive_ed()},
+    "mfrc": {"final_mfrc_data.csv": (
+        "text,subreddit,bucket,annotator,annotation,confidence\n"
+        'Equal pay now.,a,b,r1,"Equality,Care",Confident\nEqual pay now.,a,b,r2,Equality,Confident\nEqual pay now.,a,b,r3,Non-Moral,Confident\n'
+        "One vote only.,a,b,r1,Equality,Confident\nOne vote only.,a,b,r2,Non-Moral,Confident\n").encode()},
+    "loneliness": {
+        "train_data.csv": (LONELY + "1,Alone,No friends here.,\"['Lack of friends','Other']\"\n").encode(),
+        "validation_data.csv": (LONELY + "2,Fine,All good.,['Not lonely']\n").encode(),
+        "test_data.csv": (LONELY + "3,Alone,No  friends HERE.,['Lack of friends']\n4,Touch,A hug.,['Lack of physical touch']\n").encode()},
+    "appraisal_enisear": {"appraisalEnISEAR.zip": _archive_appraisal()},
+}
+BELONGING = "concern_themes.belonging"
+
+
+def _small(tmp_path, dataset, change=lambda config: None):
+    config = yaml.safe_load((ROOT / "data" / "reference_mappings.yaml").read_text())
+    entry = config["datasets"][dataset]
+    assert set(entry["files"]) == set(SMALL[dataset])
+    for name, raw in SMALL[dataset].items():
+        (tmp_path / name).write_bytes(raw)
+        entry["files"][name] = hashlib.sha256(raw).hexdigest()
+    change(entry)
+    path = tmp_path / "mapping.yaml"
+    path.write_text(yaml.safe_dump(config))
+    return lambda split: load_reference(dataset, split, tmp_path, path)
+
+
+def _labels(split):
+    return {example.task["texts"][0]["text"]: set(example.labels) for example in split.examples}
+
+
+def test_empathetic_dialogues_reads_each_situation_once(tmp_path):
+    load = _small(tmp_path, "empathetic_dialogues")
+    assert _labels(load("dev")) == {"Nobody called, again.": {BELONGING}, "I won.": set()}
+    assert _labels(load("test")) == {"Tea and rain.": {"expressed_affect.calm"}}
+
+
+def test_mfrc_needs_two_raters_and_splits_by_text(tmp_path):
+    load = _small(tmp_path, "mfrc")
+    dev, test = _labels(load("dev")), _labels(load("test"))
+    assert not set(dev) & set(test)
+    assert dev | test == {"Equal pay now.": {"concern_themes.fairness"}, "One vote only.": set()}
+
+
+def test_loneliness_removes_dev_texts_that_are_in_test(tmp_path):
+    load = _small(tmp_path, "loneliness")
+    assert _labels(load("dev")) == {"Fine\nAll good.": set()} and load("dev").excluded_overlap == 1
+    assert _labels(load("test")) == {"Alone\nNo  friends HERE.": {BELONGING}, "Touch\nA hug.": set()}
+
+
+def test_appraisal_labels_follow_the_majority(tmp_path):
+    load = _small(tmp_path, "appraisal_enisear")
+    assert _labels(load("dev")) | _labels(load("test")) == {
+        'I felt ... "lost".': {"concern_themes.uncertainty", "concern_themes.loss_of_control"}, "I felt ... at home.": set()}
+
+
+@pytest.mark.parametrize("dataset", list(SMALL))
+def test_changed_files_and_unknown_labels_are_refused(tmp_path, dataset):
+    with pytest.raises(ValueError, match="unknown"):
+        _small(tmp_path, dataset, lambda entry: entry["mapping"].update({SAD: ["invented"]}))("dev")
+    with pytest.raises(ValueError, match="Checksum"):
+        _small(tmp_path, dataset, lambda entry: entry["files"].update(dict.fromkeys(entry["files"], "0")))("dev")
+
+
+def test_every_mapping_has_a_question_and_a_command_option():
+    config = yaml.safe_load((ROOT / "data" / "reference_mappings.yaml").read_text())
+    assert ("goemotions", *config["datasets"]) == reference_datasets.DATASETS
+    known = {label.label_id for label in load_question_set().labels}
+    assert all(set(entry["mapping"]) <= known for entry in config["datasets"].values())
+    for dataset in reference_datasets.DATASETS:
+        assert cli.build_parser().parse_args(["decision-evaluate", "--dataset", dataset, "--split", "dev", "--out", "x"]).dataset == dataset
+
+
+def test_report_names_the_limits_of_its_dataset(tmp_path, ollama):
+    ollama.respond = _by_text({})
+    report = evaluate_reference(_small(tmp_path, "loneliness")("test"), ollama.adapter(), load_question_set(), mode="screen_only")
+    assert report["dataset"] == "loneliness" and any("Sensitive" in text for text in report["limitations"])
+    assert "hug" not in json.dumps(report).lower()

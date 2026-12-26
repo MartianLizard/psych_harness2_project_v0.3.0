@@ -8,8 +8,8 @@
 ## Current verified baseline
 
 - **Baseline:** the audit-fix commit on `fix/audit-findings` (see `CHANGELOG.md`, Unreleased)
-- **Tests:** 386 passed, 2 skipped (optional real-server integration, no server configured)
-- **Schemas:** 20 valid JSON schemas; 12 YAML files parsed; local-only config enforced
+- **Tests:** 396 passed, 2 skipped (optional real-server integration, no server configured)
+- **Schemas:** 20 valid JSON schemas; 13 YAML files parsed; local-only config enforced
 - **Database:** SQLite migrations 1–6 (migration 5 adds people, provenance, cases, interactions, participants, roles, context, reports, relationship assertions; migration 6 adds the append-only `decision_events`)
 - **Existing CLI:** generate, validate, smoke-test, score-a, annotate (full workflow), reliability-report, calibration-report/fit/status, pipeline-evaluate, local-model-test, verify, claim-evaluate, freeze-predictions, decision-evaluate, decision (models, retrieval-benchmark, compare, disagreements, reviews, adjudicate)
 

@@ -15,7 +15,7 @@ resources:
     subsets: [CBT-PC, CBT-FC]
     task_families: [core_belief_expression]
     status: unverified
-    caveats: [small_sample, verify_cc_by_nc_4_0, source_overlap_with_therapistqa, fine_grained_label_ambiguity]
+    caveats: [small_sample, card_states_cc_by_nc_4_0, sensitive_patient_text_not_downloaded, source_overlap_with_therapistqa, fine_grained_label_ambiguity]
   - id: TherapistQA
     role: source_lineage
     task_families: [cognitive_distortion_expression, core_belief_expression]
@@ -59,8 +59,19 @@ resources:
   - id: MFRC
     role: auxiliary
     task_families: [moral_foundation_expression]
-    status: unverified
-    caveats: [reddit_domain, moral_language_not_stable_author_morality, verify_version_and_license]
+    status: source_checked_local_evaluation_only
+    caveats: [reddit_domain, moral_language_not_stable_author_morality, no_official_split]
+    acquisition:
+      repository: https://huggingface.co/datasets/USC-MOLA-Lab/MFRC
+      version: "ddc21d2f03e156732fd1ba95a51c4c29f07975be"
+      retrieved: "2026-12-26"
+      licence: "CC BY 4.0 (dataset card)"
+      files_and_hashes: data/reference_mappings.yaml
+      samples: {dev: 9007, test: 8879}
+      annotation: "At least three trained raters for most texts; a label counts when two agree"
+      sensitive_content: "Political Reddit comments by real people; offensive language possible"
+      permitted_roles: [development, external_test]
+      reviewer_sign_off: pending
   - id: SocialIQA
     role: auxiliary
     task_families: [social_commonsense_qa]
@@ -80,6 +91,7 @@ resources:
       licence: "Repository README: datasets CC BY 4.0. Hugging Face card: Apache-2.0."
       files_and_hashes: data/goemotions_mapping.yaml
       samples: {dev: 5426, test: 5427, dev_after_removing_test_overlap: 5414}
+      other_files: "train.tsv, same commit, kept locally, not used; SHA-256 1c254a142be5c00e80d819b9ae1bbd36d94b2eeb8f4b1271846508d57e57d9c5"
       annotation: "Crowd raters, native English speakers from India; labels where at least two raters agree"
       sensitive_content: "Offensive language possible; public comments by real people; the files used have no user names"
       permitted_roles: [development, external_test]
@@ -87,8 +99,19 @@ resources:
   - id: EmpatheticDialogues
     role: auxiliary
     task_families: [empathetic_context, emotion_expression]
-    status: unverified
-    caveats: [dialogue_context_not_hidden_trait_ground_truth, verify_license]
+    status: source_checked_local_evaluation_only
+    caveats: [label_given_to_the_writer_not_judged_from_text, one_label_per_text, non_commercial]
+    acquisition:
+      repository: https://github.com/facebookresearch/EmpatheticDialogues
+      version: "archive dated 2019-12-19, SHA-256 pinned"
+      retrieved: "2026-12-26"
+      licence: "CC BY-NC 4.0"
+      files_and_hashes: data/reference_mappings.yaml
+      samples: {dev: 2769, test: 2547}
+      annotation: "Crowd workers described a situation for one of 32 given feelings"
+      sensitive_content: "Personal situations written by crowd workers"
+      permitted_roles: [development, external_test]
+      reviewer_sign_off: pending
   - id: ISEAR
     role: construct_reference
     task_families: [self_reported_emotion]
@@ -114,3 +137,71 @@ resources:
     task_families: [attachment_related_multimodal]
     status: excluded_from_initial_release
     caveats: [restricted_access, non_english, multimodal, small_sample]
+  - id: Loneliness_Causes_and_Intensity
+    role: auxiliary
+    task_families: [belonging_concern]
+    status: source_checked_local_evaluation_only
+    caveats: [small_sample, sensitive_public_posts, student_raters]
+    acquisition:
+      repository: https://huggingface.co/datasets/yael-katsman/Loneliness-Causes-and-Intensity
+      version: "7312b806d3fc450ed914ef9925a776076e1309d7"
+      retrieved: "2026-12-26"
+      licence: "CC BY 4.0 (dataset card)"
+      files_and_hashes: data/reference_mappings.yaml
+      samples: {dev: 344, test: 153}
+      annotation: "Three raters per post; most frequent labels"
+      sensitive_content: "Public posts about loneliness; no user names in the files"
+      permitted_roles: [development, external_test]
+      reviewer_sign_off: pending
+  - id: Appraisal_enISEAR
+    role: auxiliary
+    task_families: [cognitive_appraisal]
+    status: source_checked_local_evaluation_only
+    caveats: [weak_match_to_concern_labels, small_sample, no_official_split]
+    acquisition:
+      repository: https://www.romanklinger.de/data-sets/appraisalEnISEAR.zip
+      version: "archive with licence file, SHA-256 pinned"
+      retrieved: "2026-12-26"
+      licence: "CC BY 4.0 for the annotations; texts from enISEAR"
+      files_and_hashes: data/reference_mappings.yaml
+      samples: {dev: 496, test: 505}
+      annotation: "Three raters per appraisal dimension"
+      sensitive_content: "Personal events written by crowd workers"
+      permitted_roles: [development, external_test]
+      reviewer_sign_off: pending
+  - id: Unhealthy_Comments_Corpus
+    role: auxiliary
+    task_families: [hostile, dismissive, condescending, antagonistic, sarcastic, unfair_generalisation]
+    status: source_checked_not_connected
+    caveats: [ontology_has_no_matching_labels_yet, non_commercial, share_alike]
+    acquisition:
+      repository: https://github.com/conversationai/unhealthy-conversations
+      version: "55934d0079073095af8b69807d235e40c8aceff4"
+      retrieved: "2026-12-26"
+      licence: "CC BY-NC-SA 4.0"
+      files_and_hashes: https://github.com/conversationai/unhealthy-conversations/tree/55934d0079073095af8b69807d235e40c8aceff4/corpus
+      samples: {train: 35503, val: 4427, test: 4425}
+      annotation: "Crowd raters, aggregated with confidence values"
+      sensitive_content: "News-site comments by real people; offensive language"
+      permitted_roles: [development, external_test]
+      reviewer_sign_off: pending
+  - id: EmoBank
+    role: auxiliary
+    task_families: [valence_arousal_dominance]
+    status: checked_not_used
+    caveats: [no_calm_label, low_arousal_positive_texts_are_not_about_calm]
+  - id: Story_Commonsense
+    role: auxiliary
+    task_families: [human_needs, emotion]
+    status: blocked_pending_review
+    caveats: [no_licence_stated, would_cover_belonging_competence_safety]
+  - id: Crowd_enVENT
+    role: auxiliary
+    task_families: [cognitive_appraisal, emotion]
+    status: blocked_pending_review
+    caveats: [no_licence_stated_for_the_data, would_cover_uncertainty_and_control]
+  - id: FIG_Loneliness
+    role: auxiliary
+    task_families: [belonging_concern]
+    status: blocked_pending_review
+    caveats: [no_licence_stated, sensitive_public_posts]
