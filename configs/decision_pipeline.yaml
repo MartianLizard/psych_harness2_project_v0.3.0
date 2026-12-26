@@ -5,13 +5,15 @@ version: 1
 endpoint: http://127.0.0.1:11434
 timeout_seconds: 60
 decision_models:
+  d3: {model: "d3:2b", lineage: null, max_questions: 16}
+  # d3.1-nano and pplx-decider-flash are published for the MLX runtime only.
   d3.1-nano: {model: "d3.1-nano:2b", lineage: null, max_questions: 16}
   laya: {model: "laya:421m-english-bf16", lineage: modernbert, max_questions: 16}
   tev1: {model: "tev1:4b", lineage: null, max_questions: 8}
   pplx-decider-flash: {model: "pplx-decider-flash:4b", lineage: qwen3.5, max_questions: 16}
   d1: {model: "d1:3b", lineage: lfm2.5, max_questions: 16}
 # secondary and verifier may be null. All roles must use different models.
-roles: {primary: d3.1-nano, secondary: laya, verifier: pplx-decider-flash}
+roles: {primary: d3, secondary: laya, verifier: pplx-decider-flash}
 embedding_models:
   qwen3-embedding: {model: "qwen3-embedding:0.6b", dimensions: null, query_prefix: "Instruct: Find the psychological or interpersonal label that this text expresses\nQuery:", document_prefix: ""}
   bge-m3: {model: "bge-m3:567m", dimensions: null, query_prefix: "", document_prefix: ""}
