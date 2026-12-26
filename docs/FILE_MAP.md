@@ -43,6 +43,7 @@
 | `src/psychbench/decision_calibration.py` | Per-model, per-label calibration | Implemented; nothing fitted on a real model |
 | `src/psychbench/decision_runs.py` | Batch execution and persistence for `annotate decision-run` | Implemented |
 | `src/psychbench/reference_datasets.py` | `decision-evaluate` against seven local datasets | Implemented; no real model evaluated |
+| `src/psychbench/concern_sets.py`, `data/concern_selection.yaml`, `data/synthetic/concerns/` | One local database per concern label, people stored as hashes | AI-made labels, not checked by a human |
 | `src/psychbench/calibration_workflow.py` | Held-out temperature/isotonic fitting, evaluation and provenance | Persisted datasets and runs use the annotation SQLite schema; resampling-unit selection remains the researcher's responsibility |
 | `scripts/run_candidate_isolated.sh` | Per-task rootless Podman isolation starter | Implemented starter; adversarial testing and orchestration pending |
 | `scripts/verify_repo.py` | Repository/schema/config checks | Must be extended as implementation grows |

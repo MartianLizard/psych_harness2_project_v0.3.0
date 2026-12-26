@@ -23,6 +23,7 @@ from typing import Any, Callable, Mapping, Sequence
 
 import yaml
 
+from .concern_sets import CONCERN_SETS, read_concern_set
 from .decision_calibration import CalibrationSet, auroc, fit_calibration, quality
 from .decision_cascade import CASCADE_VERSION, Cascade, run_cascade
 from .decision_pipeline import ROOT, RULES_VERSION, QuestionSet, run_decision_pipeline
@@ -235,12 +236,20 @@ READERS: dict[str, Callable[[Mapping[str, bytes]], dict[str, list[Row]]]] = {
     "story_commonsense": _read_story_commonsense,
 }
 DATASETS = ("goemotions", *READERS)
+ALL_DATASETS = (*DATASETS, *CONCERN_SETS)
 
 
 def load_reference(dataset: str, split: str, directory: str | Path | None = None, mapping_path: str | Path | None = None) -> ReferenceSplit:
     """Load a reviewed local dataset; the default folder is ``data/external/<dataset>``."""
-    if dataset not in DATASETS or split not in SPLITS:
-        raise ValueError(f"dataset must be one of {DATASETS} and split one of {SPLITS}")
+    if dataset not in ALL_DATASETS or split not in SPLITS:
+        raise ValueError(f"dataset must be one of {ALL_DATASETS} and split one of {SPLITS}")
+    if dataset in CONCERN_SETS:
+        label_id, texts, digest = read_concern_set(dataset, split, directory)
+        parts = {name: [] for name in SPLITS} | {split: [(text, {"present" if present else "absent"}, key) for text, present, key in texts]}
+        return _reference_split(dataset, split, parts, {label_id: {"present"}}, digest, label_id.encode("utf-8"), (
+            "Tests one label only. Most texts are positive, unlike in real use, so precision looks better than it would be.",
+            "Labels were made by an AI, not by human raters.",
+        ))
     directory = Path(directory or Path("data") / "external" / dataset)
     if dataset == "goemotions":
         return load_goemotions(directory, split, mapping_path)

@@ -19,7 +19,7 @@ Results and generated texts change; do not compare them with earlier runs.
 - Added an adaptive local pipeline (`decision-run --cascade`): optional label search with local embeddings, a blind second model, a verifier, fixed rules and an append-only history (database migration 6).
 - Added the `decision` commands: check models, benchmark label search, compare reports, list disagreements and open reviews, and add human decisions.
 - `decision-evaluate` also reports AUROC, calibration quality and F1 intervals, and fits calibration on `dev`. Label questions (version 2) now have definitions, examples and related labels.
-- `decision-evaluate --dataset` also reads EmpatheticDialogues, MFRC, a loneliness dataset, Appraisal-enISEAR, crowd-enVENT and Story Commonsense. Ten of the 13 labels now have human references, some only roughly matching.
+- `decision-evaluate --dataset` also reads EmpatheticDialogues, MFRC, a loneliness dataset, Appraisal-enISEAR, crowd-enVENT and Story Commonsense. Seven concern databases with hashed senders and receivers (`psychbench concerns`): 750 invented messages for rejection, failure and competence, and hand-picked public texts for fairness, uncertainty, loss of control and safety. Ten of the 13 labels now have human references, some only roughly matching.
 - Local requests reuse one opener, which saves about 50 ms each.
 - Added `python -m psychbench` and a GitHub Actions test workflow.
 

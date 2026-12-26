@@ -1,8 +1,8 @@
 # Next-agent task — continue from PsychBench v0.3.0 + offline pipeline additions
 
 **Baseline:** the audit-fix commit on `fix/audit-findings` (see `CHANGELOG.md`, Unreleased)
-**Test result:** 400 passed, 2 skipped (optional real-server integration)
-**Schema check:** 20 JSON schemas valid; 13 YAML files parsed; local-only config enforced
+**Test result:** 408 passed, 2 skipped (optional real-server integration)
+**Schema check:** 20 JSON schemas valid; 14 YAML files parsed; local-only config enforced
 
 ## Read first
 

@@ -193,7 +193,8 @@ def build_parser() -> argparse.ArgumentParser:
     local_parser.add_argument("--timeout", type=float, default=30.0)
     local_parser.add_argument("--out", required=True)
 
-    reference_names = ["goemotions", "empathetic_dialogues", "mfrc", "loneliness", "appraisal_enisear", "crowd_envent", "story_commonsense"]
+    reference_names = ["goemotions", "empathetic_dialogues", "mfrc", "loneliness", "appraisal_enisear", "crowd_envent", "story_commonsense",
+                       *(f"concern_{name}" for name in ("rejection", "failure", "competence", "fairness", "uncertainty", "loss_of_control", "safety"))]
     decision_eval_parser = sub.add_parser("decision-evaluate", help="Compare a local decision model with public human labels")
     decision_eval_parser.add_argument("--dataset", choices=reference_names, default="goemotions")
     decision_eval_parser.add_argument("--data-dir", help="Folder with the reviewed local files, default data/external/<dataset>; nothing is downloaded")
@@ -211,6 +212,16 @@ def build_parser() -> argparse.ArgumentParser:
     decision_eval_parser.add_argument("--seed", type=int, default=0)
     decision_eval_parser.add_argument("--timeout", type=float, default=60.0)
     decision_eval_parser.add_argument("--out", required=True)
+
+    concerns_parser = sub.add_parser("concerns", help="Build and read the local concern databases; people are stored as hashes")
+    concerns_sub = concerns_parser.add_subparsers(dest="concerns_cmd", required=True)
+    concerns_build = concerns_sub.add_parser("build", help="Write one SQLite database per concern label")
+    concerns_build.add_argument("--identity-key", required=True, help="Existing private key file (mode 0600, at least 32 bytes)")
+    concerns_build.add_argument("--identity-vault", required=True, help="Private vault file in an owner-only folder")
+    concerns_build.add_argument("--out", default="data/external/concerns")
+    concerns_person = concerns_sub.add_parser("person", help="Show everything one hashed person sent or received")
+    concerns_person.add_argument("person_id")
+    concerns_person.add_argument("--dir", default="data/external/concerns")
 
     decision_parser = sub.add_parser("decision", help="Inspect models, disagreements and open human reviews")
     decision_sub = decision_parser.add_subparsers(dest="decision_cmd", required=True)
@@ -820,6 +831,14 @@ def main() -> None:
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         print(json.dumps(report, indent=2))
+    elif args.cmd == "concerns":
+        from .concern_sets import build_concern_sets, texts_for_person
+        if args.concerns_cmd == "build":
+            from .identity_vault import IdentityVault, load_identity_key
+            with IdentityVault(args.identity_vault, load_identity_key(args.identity_key)) as vault:
+                print(json.dumps(build_concern_sets(args.out, vault), indent=2))
+        else:
+            print(json.dumps(texts_for_person(args.person_id, args.dir), indent=2, ensure_ascii=False))
     elif args.cmd == "decision-evaluate":
         from .decision_pipeline import load_question_set
         from .ollama_decisions import OllamaDecisionAdapter, OllamaDecisionConfig

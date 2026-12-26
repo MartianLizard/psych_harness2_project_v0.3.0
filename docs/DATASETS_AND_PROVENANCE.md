@@ -70,6 +70,31 @@ Seven datasets were source-checked on 2026-12-26 and are used for local evaluati
 
 **Still without human labels:** rejection, failure, competence, and the chosen quotes.
 
+### Concern databases
+
+One SQLite database per label, in git-ignored `data/external/concerns/`. For these labels prefer them over the rough mappings above.
+
+| Label | Shows it | Does not | Origin |
+|---|---|---|---|
+| rejection, failure, competence | 200 each | 50 each | Invented messages, `data/synthetic/concerns/` |
+| fairness | 60 | 31 | Public texts, chosen one by one |
+| uncertainty | 54 | 30 | Public texts, chosen one by one |
+| loss of control | 39 | 34 | Public texts, chosen one by one |
+| safety | 77 | 35 | Public texts, chosen one by one |
+
+- An AI wrote the invented texts and made all labels. No human expert checked them. Good results on them do not prove quality on real texts.
+- Every sender, receiver and named story character is a keyed hash (`person_…`). The same person has the same hash in all databases. Unknown senders or receivers stay empty.
+- Models see "Person A" in a text, never a hash.
+- The downloaded source archives are unchanged and still hold the publishers' own worker IDs.
+
+```bash
+psychbench concerns build --identity-key KEY --identity-vault VAULT
+psychbench concerns person person_…
+psychbench decision-evaluate --dataset concern_rejection --split dev --model NAME --out report.json
+```
+
+Keep the key and the vault outside the repository and back up the key: without it, new texts cannot be linked to the same people.
+
 The Unhealthy Comments Corpus (hostile, dismissive, condescending and others) is stored locally but not connected, because the ontology has no such labels. No source for defensiveness was found.
 
 This project is for personal use. The owner therefore allowed public research datasets that state no licence (2026-12-26). Check source and privacy before each download, record a missing licence, and do not pass such data on. Open availability does not mean unrestricted reuse.
