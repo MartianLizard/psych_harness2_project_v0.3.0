@@ -1,0 +1,19 @@
+dataset: goemotions
+version: "1"
+status: approximate_unreviewed
+note: >-
+  Approximate mapping written by an AI coding agent, not expert-reviewed. GoEmotions
+  has no label for calm, no concern themes and no evidence quotes.
+source: https://github.com/google-research/google-research/tree/7951440944924ac61b6e2f9a2a3c715834005c40/goemotions/data
+files:
+  dev: {name: dev.tsv, sha256: 575489c079c9de1097062a01738f998590d6b7ead66dd1c9fd1d2ba01fd8bc62}
+  test: {name: test.tsv, sha256: 0587b2dd8b27b97352adbfc3fb083d46005c8946657fdc2b1ca8b1cc7f1f8be4}
+source_labels:
+  [admiration, amusement, anger, annoyance, approval, caring, confusion, curiosity, desire,
+   disappointment, disapproval, disgust, embarrassment, excitement, fear, gratitude, grief,
+   joy, love, nervousness, optimism, pride, realization, relief, remorse, sadness, surprise, neutral]
+mapping:
+  expressed_affect.sad: [sadness, grief]
+  expressed_affect.anxious: [nervousness, fear]
+  expressed_affect.frustrated: [annoyance, anger]
+  expressed_affect.hopeful: [optimism]

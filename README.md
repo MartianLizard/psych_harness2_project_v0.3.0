@@ -1,6 +1,6 @@
 # PsychBench — Psychological & Social-Cognition Benchmark Companion for Harness²
 
-**Version:** 0.3.0 foundation release. **Status:** research scaffold, not a validated psychological instrument. **English-first. Synthetic pilot only. No model calls, fine-tuning, cloud resources, paid datasets or public endpoint.**
+**Version:** 0.3.0 foundation release. **Status:** research scaffold, not a validated psychological instrument. **English-first. Synthetic pilot only. No model calls by default, no fine-tuning, cloud resources, paid datasets or public endpoint.** The one optional cloud path, Gemini Decision 2 for synthetic texts, is locked by default (`DECISIONS.md`, I-021).
 
 PsychBench is a companion benchmark project for Google's `google-research/harness2`. It is not a fork and does not claim a native upstream plugin API. Harness² integration remains blocked on inspection of a pinned upstream commit.
 
@@ -110,7 +110,7 @@ Harness² must be treated as an independently versioned candidate/harness optimi
 
 ## Cost and data policy
 
-No Azure/GCP resource provisioning, Vertex/API calls, fine-tuning, GPU allocation, paid dataset acquisition, third-party dataset downloads or public endpoint is authorized. `configs/safety.yaml` is loaded and checked fail-closed by the local generator. Third-party registry entries are candidates, not permissions; verify version, rights, privacy and source lineage before use.
+No Azure/GCP resource provisioning, Vertex/API calls, fine-tuning, GPU allocation, paid dataset acquisition, further third-party dataset downloads or public endpoint is authorized. Two exceptions are recorded in `DECISIONS.md`: a locked Gemini path for synthetic texts (I-021; no real call approved yet) and the GoEmotions evaluation files (I-022). `configs/safety.yaml` is loaded and checked fail-closed by the local generator. Third-party registry entries are candidates, not permissions; verify version, rights, privacy and source lineage before use.
 
 ## License
 

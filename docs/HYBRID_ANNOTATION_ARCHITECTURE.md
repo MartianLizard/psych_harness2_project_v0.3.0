@@ -103,6 +103,23 @@ psychbench verify status <batch_run_id> --database annotations.sqlite
 psychbench verify export <batch_run_id> --database annotations.sqlite --out reports/verifier-results.json
 ```
 
+## Propose labels with a typed decision model
+
+The model screens 13 labels, picks the sentence that shows a label best and says how it is stated. Code copies the quote and applies fixed rules. Results are proposals or review items, never gold. Question wording and thresholds in `data/decision_questions.yaml` are unreviewed drafts.
+
+```bash
+psychbench annotate decision-run runs/demo-001 --database annotations.sqlite \
+  --model exact-ollama-name:tag --out reports/decisions.json
+```
+
+Gemini Decision 2 is locked by default. It needs `gemini_synthetic_decisions_enabled: true` in `configs/safety.yaml`, `GEMINI_API_KEY`, and `--provider gemini --allow-cloud --max-tasks N`. It sends the texts of one validated synthetic run to Google and may cost money.
+
+To compare a local model with human labels, place the two files listed in `data/goemotions_mapping.yaml` in `data/external/goemotions/`. Tune on `dev`, enter the suggested thresholds under `per_model`, then report on `test` once.
+
+```bash
+psychbench decision-evaluate --split dev --mode screen_only --model exact-ollama-name:tag --out reports/dev.json
+```
+
 ## Held-out confidence calibration
 
 `calibration-fit` takes separate calibration and evaluation record files. Each record requires a stable `sample_id`, boolean `correct` and `abstained`, and a confidence probability (a null confidence is permitted only for abstained samples). It rejects duplicate IDs and calibration/evaluation overlap, fits only on calibration data, and persists both datasets, hashed sample IDs, fit parameters, split IDs and calibrated/uncalibrated held-out metrics in the annotation SQLite database. Choose `sample_id` at the independent resampling unit (for example, person or task) so correlated claims do not cross splits.

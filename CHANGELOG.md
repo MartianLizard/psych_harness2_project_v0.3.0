@@ -13,6 +13,9 @@ Results and generated texts change; do not compare them with earlier runs.
 - The deterministic annotation verifier and `annotate validate` now check evidence quotes.
 - Krippendorff alpha handles missing ratings; `reliability-report` accepts unanimous ratings and reports ordinal alpha only when `categories` gives the order.
 - Added a local Ollama connector for typed decision questions (`ollama_decisions.py`). It refuses cloud models before sending text; tested against a simulated server only.
+- Added `annotate decision-run`: a decision model screens 13 labels, picks the best sentence and says how it is stated; code copies the exact quote and applies fixed rules. Label wording and thresholds are unreviewed drafts.
+- Added an adapter for Google's Gemini Decision 2, locked by default and limited to texts of a validated synthetic run.
+- Added `decision-evaluate`, which compares a local model with GoEmotions human labels for four of the 13 labels. No model has been evaluated yet.
 - Added `python -m psychbench` and a GitHub Actions test workflow.
 
 ## 0.3.0 — 2026-12-25

@@ -1,7 +1,7 @@
 version: 2
 policy: >-
-  Candidate register only. No dataset is downloaded or redistributed by this project.
-  Every entry remains unverified until exact version, licence, source rights, privacy,
+  Candidate register only. Project code downloads and redistributes no dataset.
+  Every entry not marked otherwise remains unverified until exact version, licence, source rights, privacy,
   access terms, and lineage are reviewed and recorded.
 resources:
   - id: CODIPAD
@@ -69,8 +69,21 @@ resources:
   - id: GoEmotions
     role: auxiliary
     task_families: [emotion_expression]
-    status: unverified
-    caveats: [reddit_domain, emotion_label_not_internal_state, class_imbalance, verify_license]
+    status: source_checked_local_evaluation_only
+    caveats: [reddit_domain, emotion_label_not_internal_state, class_imbalance, real_people_local_models_only, possible_model_training_contamination]
+    acquisition:
+      title: "GoEmotions: A Dataset of Fine-Grained Emotions"
+      paper: "arXiv:2005.00547"
+      repository: https://github.com/google-research/google-research/tree/master/goemotions
+      commit: 7951440944924ac61b6e2f9a2a3c715834005c40
+      retrieved: "2026-12-26"
+      licence: "Repository README: datasets CC BY 4.0. Hugging Face card: Apache-2.0."
+      files_and_hashes: data/goemotions_mapping.yaml
+      samples: {dev: 5426, test: 5427, dev_after_removing_test_overlap: 5414}
+      annotation: "Crowd raters, native English speakers from India; labels where at least two raters agree"
+      sensitive_content: "Offensive language possible; public comments by real people; the files used have no user names"
+      permitted_roles: [development, external_test]
+      reviewer_sign_off: pending
   - id: EmpatheticDialogues
     role: auxiliary
     task_families: [empathetic_context, emotion_expression]

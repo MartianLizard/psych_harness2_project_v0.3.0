@@ -191,6 +191,19 @@ def build_parser() -> argparse.ArgumentParser:
     local_parser.add_argument("--timeout", type=float, default=30.0)
     local_parser.add_argument("--out", required=True)
 
+    decision_eval_parser = sub.add_parser("decision-evaluate", help="Compare a local decision model with public human labels")
+    decision_eval_parser.add_argument("--dataset", choices=["goemotions"], default="goemotions")
+    decision_eval_parser.add_argument("--data-dir", default="data/external/goemotions", help="Folder with the reviewed local files; nothing is downloaded")
+    decision_eval_parser.add_argument("--split", choices=["dev", "test"], required=True, help="Tune on dev, report on test")
+    decision_eval_parser.add_argument("--model", required=True, help="Exact installed Ollama model name")
+    decision_eval_parser.add_argument("--endpoint", default="http://127.0.0.1:11434")
+    decision_eval_parser.add_argument("--expected-digest")
+    decision_eval_parser.add_argument("--mode", choices=["full", "screen_only"], default="full")
+    decision_eval_parser.add_argument("--sample", type=int, help="Random number of texts; default all")
+    decision_eval_parser.add_argument("--seed", type=int, default=0)
+    decision_eval_parser.add_argument("--timeout", type=float, default=60.0)
+    decision_eval_parser.add_argument("--out", required=True)
+
     verify_parser = sub.add_parser("verify", help="Run or inspect separate-model verification batches")
     verify_sub = verify_parser.add_subparsers(dest="verify_cmd", required=True)
     verify_run = verify_sub.add_parser("run", help="Verify persisted primary annotations")
@@ -761,6 +774,21 @@ def main() -> None:
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         print(json.dumps(report, indent=2))
+    elif args.cmd == "decision-evaluate":
+        from .decision_pipeline import load_question_set
+        from .ollama_decisions import OllamaDecisionAdapter, OllamaDecisionConfig
+        from .reference_datasets import evaluate_reference, load_goemotions
+        reference = load_goemotions(args.data_dir, args.split)
+        adapter = OllamaDecisionAdapter(OllamaDecisionConfig(
+            model=args.model, endpoint=args.endpoint, expected_digest=args.expected_digest, timeout_seconds=args.timeout,
+        ))
+        report = evaluate_reference(reference, adapter, load_question_set(), mode=args.mode, sample=args.sample, seed=args.seed)
+        output = Path(args.out)
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+        print(json.dumps(report, indent=2))
+        if report["failures"]:
+            raise SystemExit(1)
     elif args.cmd == "verify":
         from .annotation_runs import run_local_batch
         from .local_model import LocalModelConfig
