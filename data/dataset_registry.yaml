@@ -193,13 +193,35 @@ resources:
   - id: Story_Commonsense
     role: auxiliary
     task_families: [human_needs, emotion]
-    status: blocked_pending_review
-    caveats: [no_licence_stated, would_cover_belonging_competence_safety]
+    status: local_evaluation_only_no_licence_stated
+    caveats: [no_licence_stated, private_use_only, has_no_competence_label, rough_match_to_safety]
+    acquisition:
+      repository: https://uwnlp.github.io/storycommonsense/
+      version: "archive, SHA-256 pinned"
+      retrieved: "2026-12-26"
+      licence: "None stated. The project owner approved private use on 2026-12-26"
+      files_and_hashes: data/reference_mappings.yaml
+      samples: {dev: 2483, test: 2370}
+      annotation: "Mostly two or three crowd raters per character and sentence"
+      sensitive_content: "Invented stories"
+      permitted_roles: [development, external_test]
+      reviewer_sign_off: pending
   - id: Crowd_enVENT
     role: auxiliary
     task_families: [cognitive_appraisal, emotion]
-    status: blocked_pending_review
-    caveats: [no_licence_stated_for_the_data, would_cover_uncertainty_and_control]
+    status: source_checked_local_evaluation_only
+    caveats: [real_personal_events, one_emotion_per_reader, contains_worker_ids_and_demographics_that_are_never_read_out]
+    acquisition:
+      repository: https://www.romanklinger.de/data-sets/crowd-enVent2023.zip
+      version: "archive, SHA-256 pinned"
+      retrieved: "2026-12-26"
+      licence: "CC BY 4.0 (licence file in the archive)"
+      files_and_hashes: data/reference_mappings.yaml
+      samples: {dev: 593, test: 606}
+      annotation: "Five readers per text; 1200 judged texts are used"
+      sensitive_content: "Some distressing events"
+      permitted_roles: [development, external_test]
+      reviewer_sign_off: pending
   - id: FIG_Loneliness
     role: auxiliary
     task_families: [belonging_concern]

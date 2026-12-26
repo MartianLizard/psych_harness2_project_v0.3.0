@@ -53,3 +53,26 @@ datasets:
     limitations:
       - "Weak match: raters judged whether the person was certain about the event and whether anyone could change it, not whether this was a concern."
       - "A label counts when at least two of three raters agree. No official split: dev and test are a fixed half each."
+  crowd_envent:
+    files: {crowd-enVent2023.zip: 61c22527795669a0556df8d7441d3a7bf13ef8b2266b0433881645e92bf885e6}
+    source_labels: [anger, disgust, fear, guilt, joy, no-emotion, pride, relief, sadness, shame, surprise, trust, boredom, uncontrollable, no_majority]
+    mapping:
+      expressed_affect.calm: [relief]
+      expressed_affect.sad: [sadness]
+      expressed_affect.anxious: [fear]
+      expressed_affect.frustrated: [anger]
+      concern_themes.loss_of_control: [uncontrollable]
+    limitations:
+      - "Emotions: at least three of five readers named the same one. Each reader named only one, so others may be present but count as absent."
+      - "Emotion words are replaced by dots, as the readers saw it."
+      - "Loss of control is a rough match: an unpleasant, important event that the person could hardly influence."
+      - "Real personal events, some of them distressing. No official split: writers are divided into two fixed halves."
+  story_commonsense:
+    files: {storycommonsense_data.zip: 989a8294fee4b825b2761ab0a201a0e316b74a297efe2be467b1ee7490907f72}
+    source_labels: [fear_with_safety_need, other]
+    mapping:
+      concern_themes.safety: [fear_with_safety_need]
+    limitations:
+      - "Rough match: raters saw clear fear in a character, and at least two saw a need for calm or health in the same sentence."
+      - "Invented five-sentence stories, mostly about other people. The label holds for the whole story."
+      - "The dataset page states no licence; for private use only."

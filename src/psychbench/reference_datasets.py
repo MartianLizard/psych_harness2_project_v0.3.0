@@ -10,13 +10,15 @@ import ast
 import csv
 import hashlib
 import io
+import json
 import random
 import tarfile
 import time
 import zipfile
-from collections import Counter
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 from pathlib import Path
+from statistics import fmean, median
 from typing import Any, Callable, Mapping, Sequence
 
 import yaml
@@ -124,11 +126,12 @@ def _csv_rows(raw: bytes, delimiter: str = ",") -> list[dict[str, str]]:
     return list(csv.DictReader(io.StringIO(raw.decode("utf-8"), newline=""), delimiter=delimiter))
 
 
-def _halves(rows: Sequence[Row]) -> dict[str, list[Row]]:
-    """A fixed split by text, so equal texts always land in the same half."""
+def _halves(rows: Sequence[Row], groups: Sequence[str] | None = None) -> dict[str, list[Row]]:
+    """A fixed split by text or, if given, by group, so equal ones always land in the same half."""
+    groups = groups or [_normalized(row[0]) for row in rows]
     result: dict[str, list[Row]] = {name: [] for name in SPLITS}
-    for row in rows:
-        result[SPLITS[hashlib.sha256(_normalized(row[0]).encode("utf-8")).digest()[0] % 2]].append(row)
+    for row, group in zip(rows, groups, strict=True):
+        result[SPLITS[hashlib.sha256(group.encode("utf-8")).digest()[0] % 2]].append(row)
     return result
 
 
@@ -178,11 +181,58 @@ def _read_appraisal_enisear(files: Mapping[str, bytes]) -> dict[str, list[Row]]:
     return _halves(rows)
 
 
+def _read_crowd_envent(files: Mapping[str, bytes]) -> dict[str, list[Row]]:
+    """Only the texts that readers judged. Worker IDs and demographics never leave this function."""
+    raw, = files.values()
+    with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+        written = {row["text_id"]: row for row in _csv_rows(archive.read("corpus/crowd-enVent_generation.tsv"), "\t")}
+        judged = defaultdict(list)
+        for row in _csv_rows(archive.read("corpus/crowd-enVent_validation.tsv"), "\t"):
+            judged[row["text_id"]].append(row)
+    rows, writers = [], []
+    for text_id, ratings in judged.items():
+        labels = {name for name, count in Counter(row["emotion"] for row in ratings).items() if count >= 3} or {"no_majority"}
+        middle = {key: median(float(row[key]) for row in ratings) for key in ("unpleasantness", "goal_relevance", "self_control")}
+        if middle["unpleasantness"] >= 4 and middle["goal_relevance"] >= 4 and middle["self_control"] <= 1:
+            labels.add("uncontrollable")
+        rows.append((written[text_id]["hidden_emo_text"].strip(), labels, text_id))
+        writers.append(written[text_id]["prolific_id"])
+    return _halves(rows, writers)
+
+
+def _read_story_commonsense(files: Mapping[str, bytes]) -> dict[str, list[Row]]:
+    raw, = files.values()
+    result = {}
+    with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+        for split in SPLITS:
+            sentences: dict[str, dict[int, str]] = defaultdict(dict)
+            needs: dict[tuple[str, str, str], Counter[str]] = defaultdict(Counter)
+            fear: dict[tuple[str, str, str], list[int]] = defaultdict(list)
+            for row in _csv_rows(archive.read(f"csv_version/{split}/motiv/allcharlinepairs.csv")):
+                sentences[row["storyid"]][int(row["linenum"])] = row["sentence"]
+                if row["reiss"].startswith("["):
+                    needs[(row["storyid"], row["linenum"], row["char"])].update(set(json.loads(row["reiss"])))
+            for row in _csv_rows(archive.read(f"csv_version/{split}/emotion/allcharlinepairs.csv")):
+                sentences[row["storyid"]][int(row["linenum"])] = row["sentence"]
+                if row["emotionworkerid"] != "none":
+                    felt = dict(item.split(":") for item in json.loads(row["plutchik"])) if row["plutchik"].startswith("[") else {}
+                    # The scale is 1 to 3 and the files leave out 1.
+                    fear[(row["storyid"], row["linenum"], row["char"])].append(int(felt.get("fear", 1)))
+            unsafe = {key[0] for key, values in fear.items() if fmean(values) >= 2 and needs[key]["tranquility"] + needs[key]["health"] >= 2}
+            result[split] = [
+                (" ".join(lines[number] for number in sorted(lines)), {"fear_with_safety_need" if story in unsafe else "other"}, story)
+                for story, lines in sentences.items()
+            ]
+    return result
+
+
 READERS: dict[str, Callable[[Mapping[str, bytes]], dict[str, list[Row]]]] = {
     "empathetic_dialogues": _read_empathetic_dialogues,
     "mfrc": _read_mfrc,
     "loneliness": _read_loneliness,
     "appraisal_enisear": _read_appraisal_enisear,
+    "crowd_envent": _read_crowd_envent,
+    "story_commonsense": _read_story_commonsense,
 }
 DATASETS = ("goemotions", *READERS)
 

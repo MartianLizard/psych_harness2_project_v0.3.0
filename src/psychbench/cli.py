@@ -193,7 +193,7 @@ def build_parser() -> argparse.ArgumentParser:
     local_parser.add_argument("--timeout", type=float, default=30.0)
     local_parser.add_argument("--out", required=True)
 
-    reference_names = ["goemotions", "empathetic_dialogues", "mfrc", "loneliness", "appraisal_enisear"]
+    reference_names = ["goemotions", "empathetic_dialogues", "mfrc", "loneliness", "appraisal_enisear", "crowd_envent", "story_commonsense"]
     decision_eval_parser = sub.add_parser("decision-evaluate", help="Compare a local decision model with public human labels")
     decision_eval_parser.add_argument("--dataset", choices=reference_names, default="goemotions")
     decision_eval_parser.add_argument("--data-dir", help="Folder with the reviewed local files, default data/external/<dataset>; nothing is downloaded")

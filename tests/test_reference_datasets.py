@@ -267,6 +267,40 @@ def _archive_appraisal():
     return buffer.getvalue()
 
 
+def _zip(files):
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        for name, lines in files.items():
+            archive.writestr(name, "\n".join(lines) + "\n")
+    return buffer.getvalue()
+
+
+def _archive_envent():
+    rating = "t{}\t{}\t{}\t{}\t{}"
+    return _zip({
+        "corpus/crowd-enVent_generation.tsv": ["text_id\tprolific_id\tgenerated_text\thidden_emo_text\tage", "t1\tWORKER1\tI felt fear at sea\tI felt ... at sea\t44",
+                                               "t2\tWORKER2\tI felt joy\tI felt ...\t45", "t3\tWORKER1\tnobody judged this\tnobody judged this\t44"],
+        "corpus/crowd-enVent_validation.tsv": ["text_id\temotion\tunpleasantness\tgoal_relevance\tself_control",
+                                               *[rating.format(1, e, 5, 4, 1) for e in ("fear", "fear", "fear", "sadness", "sadness")],
+                                               *[rating.format(2, e, 1, 4, 1) for e in ("joy", "joy", "relief", "relief", "trust")]],
+    })
+
+
+def _archive_story():
+    motive = "storyid,linenum,char,motiveworkerid,context,sentence,action,motivation,maslow,reiss"
+    emotion = "storyid,linenum,char,emotionworkerid,context,sentence,affected,emotion,plutchik"
+    need, felt = 's1,2,Al,ann{},,He ran.,yes,x,x,"[""{}""]"', 's1,2,Al,ann{},,He ran.,yes,x,"[""{}""]"'
+    return _zip({
+        "csv_version/dev/motiv/allcharlinepairs.csv": [motive, "s1,1,Al,none,,A bear came.,no,none,none,none", need.format(0, "tranquility"), need.format(1, "health"),
+                                                       's2,1,Bo,ann0,,Bo saw a cat.,yes,x,x,"[""health""]"', 's2,1,Bo,ann1,,Bo saw a cat.,yes,x,x,"[""health""]"'],
+        # s1: fear 3 and not chosen (1) gives 2. s2: 2 and 1 gives 1.5, too weak.
+        "csv_version/dev/emotion/allcharlinepairs.csv": [emotion, felt.format(0, "fear:3"), felt.format(1, "joy:2"),
+                                                         's2,1,Bo,ann0,,Bo saw a cat.,yes,x,"[""fear:2""]"', 's2,1,Bo,ann1,,Bo saw a cat.,yes,x,"[""joy:2""]"'],
+        "csv_version/test/motiv/allcharlinepairs.csv": [motive, "s3,1,Cy,none,,Cy slept.,no,none,none,none"],
+        "csv_version/test/emotion/allcharlinepairs.csv": [emotion, "s3,1,Cy,none,,Cy slept.,no,none,none"],
+    })
+
+
 LONELY = "example_id,title,text,t1_label\n"
 SMALL = {
     "empathetic_dialogues": {"empatheticdialogues.tar.gz": _archive_ed()},
@@ -279,6 +313,8 @@ SMALL = {
         "validation_data.csv": (LONELY + "2,Fine,All good.,['Not lonely']\n").encode(),
         "test_data.csv": (LONELY + "3,Alone,No  friends HERE.,['Lack of friends']\n4,Touch,A hug.,['Lack of physical touch']\n").encode()},
     "appraisal_enisear": {"appraisalEnISEAR.zip": _archive_appraisal()},
+    "crowd_envent": {"crowd-enVent2023.zip": _archive_envent()},
+    "story_commonsense": {"storycommonsense_data.zip": _archive_story()},
 }
 BELONGING = "concern_themes.belonging"
 
@@ -323,6 +359,20 @@ def test_appraisal_labels_follow_the_majority(tmp_path):
     load = _small(tmp_path, "appraisal_enisear")
     assert _labels(load("dev")) | _labels(load("test")) == {
         'I felt ... "lost".': {"concern_themes.uncertainty", "concern_themes.loss_of_control"}, "I felt ... at home.": set()}
+
+
+def test_crowd_envent_uses_judged_texts_and_no_personal_data(tmp_path):
+    load = _small(tmp_path, "crowd_envent")
+    parts = [load("dev"), load("test")]
+    assert _labels(parts[0]) | _labels(parts[1]) == {
+        "I felt ... at sea": {"expressed_affect.anxious", "concern_themes.loss_of_control"}, "I felt ...": set()}
+    assert "WORKER" not in repr(parts) and "44" not in {str(value) for part in parts for e in part.examples for value in e.task.values()}
+
+
+def test_story_commonsense_needs_fear_and_a_safety_need(tmp_path):
+    load = _small(tmp_path, "story_commonsense")
+    assert _labels(load("dev")) == {"A bear came. He ran.": {"concern_themes.safety"}, "Bo saw a cat.": set()}
+    assert _labels(load("test")) == {"Cy slept.": set()}
 
 
 @pytest.mark.parametrize("dataset", list(SMALL))

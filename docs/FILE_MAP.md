@@ -28,7 +28,7 @@
 | `src/psychbench/local_embeddings.py` | Loopback OpenAI-compatible embedding inference with optional SQLite cache | Configurable local adapter; a model/checkpoint and threshold still require independent validation |
 | `data/decision_questions.yaml` | Questions and thresholds for 13 labels | Draft; not expert-reviewed, thresholds not fitted |
 | `data/goemotions_mapping.yaml` | Checksums and label mapping for GoEmotions | Approximate; covers 4 of 13 labels |
-| `data/reference_mappings.yaml` | Checksums and label mappings for four more datasets | Approximate; adds calm, belonging, fairness, uncertainty and loss of control |
+| `data/reference_mappings.yaml` | Checksums and label mappings for six more datasets | Approximate; adds calm, belonging, fairness, uncertainty, loss of control and safety |
 | `src/psychbench/decision_models.py` | Provider-neutral questions, strict answer checks and batching | Implemented |
 | `src/psychbench/ollama_decisions.py` | Loopback Ollama `/v1/systemone` adapter; refuses remote models | Tested with a simulated server only |
 | `src/psychbench/gemini_decisions.py` | Gemini Decision 2 adapter for validated synthetic runs | Locked by default; tested with a simulated server only |
@@ -42,7 +42,7 @@
 | `src/psychbench/decision_history.py` | Append-only history and human decisions | Implemented |
 | `src/psychbench/decision_calibration.py` | Per-model, per-label calibration | Implemented; nothing fitted on a real model |
 | `src/psychbench/decision_runs.py` | Batch execution and persistence for `annotate decision-run` | Implemented |
-| `src/psychbench/reference_datasets.py` | `decision-evaluate` against five local datasets | Implemented; no real model evaluated |
+| `src/psychbench/reference_datasets.py` | `decision-evaluate` against seven local datasets | Implemented; no real model evaluated |
 | `src/psychbench/calibration_workflow.py` | Held-out temperature/isotonic fitting, evaluation and provenance | Persisted datasets and runs use the annotation SQLite schema; resampling-unit selection remains the researcher's responsibility |
 | `scripts/run_candidate_isolated.sh` | Per-task rootless Podman isolation starter | Implemented starter; adversarial testing and orchestration pending |
 | `scripts/verify_repo.py` | Repository/schema/config checks | Must be extended as implementation grows |

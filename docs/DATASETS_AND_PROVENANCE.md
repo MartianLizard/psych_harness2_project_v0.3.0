@@ -56,7 +56,7 @@ CODIPAD, CBT-Bench, TherapistQA/Therapist Q&A and earlier cognitive-distortion c
 
 ## 6. Current status
 
-Five datasets were source-checked on 2026-12-26 and are used for local evaluation only; human sign-off is pending. Files are in git-ignored `data/external/`. All other entries stay unverified or blocked.
+Seven datasets were source-checked on 2026-12-26 and are used for local evaluation only; human sign-off is pending. Files are in git-ignored `data/external/`. All other entries stay unverified or blocked.
 
 | Dataset | Labels it can test | Fit |
 |---|---|---|
@@ -65,9 +65,11 @@ Five datasets were source-checked on 2026-12-26 and are used for local evaluatio
 | MFRC | fairness | Moral views, not personal concerns |
 | Loneliness causes | belonging | Good, but small |
 | Appraisal-enISEAR | uncertainty, loss of control | Weak |
+| crowd-enVENT | calm, sad, anxious, frustrated, loss of control | Good for emotions, rough for control |
+| Story Commonsense | safety | Rough; no licence stated, private use only |
 
-**Still without human labels:** rejection, failure, competence, safety, and the chosen quotes.
+**Still without human labels:** rejection, failure, competence, and the chosen quotes.
 
 The Unhealthy Comments Corpus (hostile, dismissive, condescending and others) is stored locally but not connected, because the ontology has no such labels. No source for defensiveness was found.
 
-Do not download a dataset until its source, licence and privacy terms are checked. Open availability does not mean unrestricted reuse.
+This project is for personal use. The owner therefore allowed public research datasets that state no licence (2026-12-26). Check source and privacy before each download, record a missing licence, and do not pass such data on. Open availability does not mean unrestricted reuse.
