@@ -305,14 +305,14 @@ def _cli(monkeypatch, *arguments):
 def test_commands_run_the_whole_path(tmp_path, monkeypatch, capsys):
     from psychbench.generator import generate
     fake = FakeOllama()
-    names = {"d3:2b": "1", "laya:421m-english-bf16": "2", "pplx-decider-flash:4b": "3"}
+    names = {"d3:2b": "1", "tev1:4b-q4_K_M": "2", "pplx-decider-flash:4b": "3"}
     fake.models = [{"name": name, "model": name, "digest": digest, "capabilities": ["decision"]} for name, digest in names.items()]
     config = _config(tmp_path, lambda data: data.update(endpoint=fake.url))
     good = fake.respond
 
     def respond(body):
         answer = good(body)
-        if body["model"].startswith("laya"):  # The second model says no to everything.
+        if body["model"].startswith("tev1"):  # The second model says no to everything.
             for item in answer["answers"].values():
                 if item["type"] == "noul":
                     item["noul"] = 0.0
