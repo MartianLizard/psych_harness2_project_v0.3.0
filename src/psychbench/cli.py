@@ -141,10 +141,12 @@ def build_parser() -> argparse.ArgumentParser:
     decision_run_parser = annotate_sub.add_parser("decision-run", help="Propose labels with quotes using a typed decision model")
     decision_run_parser.add_argument("run_path")
     decision_run_parser.add_argument("--database", required=True)
-    decision_run_parser.add_argument("--provider", choices=["ollama"], default="ollama")
+    decision_run_parser.add_argument("--provider", choices=["ollama", "gemini"], default="ollama")
     decision_run_parser.add_argument("--model", help="Exact installed Ollama model name")
-    decision_run_parser.add_argument("--endpoint", default="http://127.0.0.1:11434", help="Loopback Ollama address")
+    decision_run_parser.add_argument("--endpoint", help="Loopback Ollama address (default http://127.0.0.1:11434)")
     decision_run_parser.add_argument("--expected-digest", help="Refuse any other installed model version")
+    decision_run_parser.add_argument("--allow-cloud", action="store_true", help="Gemini only: consent to send this synthetic run's texts to Google")
+    decision_run_parser.add_argument("--max-tasks", type=int, help="Gemini only: refuse runs with more single-text tasks")
     decision_run_parser.add_argument("--timeout", type=float, default=60.0)
     decision_run_parser.add_argument("--out", required=True)
 
@@ -538,13 +540,25 @@ def main() -> None:
         elif args.annotate_cmd == "decision-run":
             from .decision_pipeline import load_question_set
             from .decision_runs import load_candidate_tasks, run_decision_batch
-            from .ollama_decisions import OllamaDecisionAdapter, OllamaDecisionConfig
-            tasks = load_candidate_tasks(args.run_path)
-            if not args.model:
-                raise ValueError("--model is required for --provider ollama")
-            adapter = OllamaDecisionAdapter(OllamaDecisionConfig(
-                model=args.model, endpoint=args.endpoint, expected_digest=args.expected_digest, timeout_seconds=args.timeout,
-            ))
+            if args.provider == "gemini":
+                from .gemini_decisions import GeminiDecisionAdapter
+                if args.model or args.endpoint or args.expected_digest:
+                    raise ValueError("--model, --endpoint and --expected-digest apply only to --provider ollama")
+                adapter = GeminiDecisionAdapter(
+                    args.run_path, allow_cloud=args.allow_cloud, max_tasks=args.max_tasks, timeout_seconds=args.timeout,
+                )
+                tasks = adapter.tasks
+            else:
+                from .ollama_decisions import OllamaDecisionAdapter, OllamaDecisionConfig
+                if not args.model:
+                    raise ValueError("--model is required for --provider ollama")
+                if args.allow_cloud or args.max_tasks is not None:
+                    raise ValueError("--allow-cloud and --max-tasks apply only to --provider gemini")
+                adapter = OllamaDecisionAdapter(OllamaDecisionConfig(
+                    model=args.model, endpoint=args.endpoint or "http://127.0.0.1:11434",
+                    expected_digest=args.expected_digest, timeout_seconds=args.timeout,
+                ))
+                tasks = load_candidate_tasks(args.run_path)
             report = run_decision_batch(args.database, tasks, adapter, load_question_set())
             output = Path(args.out)
             output.parent.mkdir(parents=True, exist_ok=True)

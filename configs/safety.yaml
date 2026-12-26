@@ -9,4 +9,7 @@ candidate_oracle_access: false
 candidate_network_access: false
 locked_test_feedback_to_recursive_improver: false
 require_explicit_user_approval_for_costs: true
+# Lets annotate decision-run send texts of a validated synthetic run to Google.
+# It also needs --allow-cloud, --max-tasks and GEMINI_API_KEY for every run.
+gemini_synthetic_decisions_enabled: false
 fail_closed: true
