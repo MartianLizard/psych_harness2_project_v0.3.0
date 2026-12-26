@@ -1,0 +1,90 @@
+version: "1"
+status: draft
+note: >-
+  Draft wording written by an AI coding agent, not reviewed by an expert. Questions ask what
+  the text expresses, never what the writer is like. Thresholds are placeholders
+  and have not been fitted to any data.
+ontology_version: "1"
+thresholds:
+  default: {low: 0.2, high: 0.8}
+  # Fitted values go here per exact model, for example "ollama:name:tag".
+  per_model: {}
+labels:
+  - dimension: expressed_affect
+    label: calm
+    claim: The text expresses calm.
+    question: Does the text express calm or being at ease?
+    "yes": The wording conveys calm, ease or relief from tension.
+    "no": No calm is expressed, or the text is only factual or neutral.
+  - dimension: expressed_affect
+    label: anxious
+    claim: The text expresses anxiety or worry.
+    question: Does the text express anxiety, worry, nervousness or fear?
+    "yes": The wording conveys worry, nervousness, fear or dread.
+    "no": No worry or fear is expressed, or it is only a neutral mention of a risk or an open question.
+  - dimension: expressed_affect
+    label: frustrated
+    claim: The text expresses frustration or anger.
+    question: Does the text express frustration, annoyance or anger?
+    "yes": The wording conveys frustration, annoyance, irritation or anger.
+    "no": No frustration or anger is expressed, or a problem is only described factually.
+  - dimension: expressed_affect
+    label: sad
+    claim: The text expresses sadness.
+    question: Does the text express sadness, grief or feeling down?
+    "yes": The wording conveys sadness, grief, hurt or feeling down.
+    "no": No sadness is expressed, or an unfortunate event is only described factually.
+  - dimension: expressed_affect
+    label: hopeful
+    claim: The text expresses hope or optimism.
+    question: Does the text express hope or optimism?
+    "yes": The wording conveys hope or an expectation that something will go well.
+    "no": No hope is expressed, or it is only a neutral plan, a request or politeness.
+  - dimension: concern_themes
+    label: rejection
+    claim: The text expresses a concern about being rejected or left out.
+    question: Does the text express a concern about being rejected, unwanted or excluded by others?
+    "yes": Being rejected, unwanted, ignored or excluded is presented as a concern.
+    "no": No such concern is expressed, or missing contact is only mentioned factually.
+  - dimension: concern_themes
+    label: failure
+    claim: The text expresses a concern about failing.
+    question: Does the text express a concern about failing or having failed at something?
+    "yes": Not succeeding, a mistake or a missed goal is presented as a concern.
+    "no": No such concern is expressed, or a result is only reported factually.
+  - dimension: concern_themes
+    label: uncertainty
+    claim: The text expresses a concern about not knowing what will happen.
+    question: Does the text express a concern about not knowing something or how it will turn out?
+    "yes": Not knowing, waiting for an answer or unclear information is presented as a concern.
+    "no": No such concern is expressed, or a question is asked without concern.
+  - dimension: concern_themes
+    label: loss_of_control
+    claim: The text expresses a concern about having no control or influence.
+    question: Does the text express a concern about having no control, choice or influence?
+    "yes": Being unable to influence or decide something is presented as a concern.
+    "no": No such concern is expressed, or a change is only mentioned factually.
+  - dimension: concern_themes
+    label: fairness
+    claim: The text expresses a concern about unfair treatment.
+    question: Does the text express a concern about something being unfair or unequal?
+    "yes": Unequal, unjust or undeserved treatment is presented as a concern.
+    "no": No such concern is expressed, or a difference is only mentioned factually.
+  - dimension: concern_themes
+    label: belonging
+    claim: The text expresses a concern about fitting in or belonging.
+    question: Does the text express a concern about belonging to or fitting in with a group?
+    "yes": Not fitting in, being an outsider or looking for a place among others is presented as a concern.
+    "no": No such concern is expressed, or a group is only mentioned.
+  - dimension: concern_themes
+    label: competence
+    claim: The text expresses a concern about ability or skill.
+    question: Does the text express a concern about being able or skilled enough?
+    "yes": Doubt about ability, skill or being good enough is presented as a concern.
+    "no": No such concern is expressed, or a task is only described.
+  - dimension: concern_themes
+    label: safety
+    claim: The text expresses a concern about safety or harm.
+    question: Does the text express a concern about safety, danger or harm?
+    "yes": Possible danger or harm, or protecting against it, is presented as a concern.
+    "no": No such concern is expressed.
