@@ -312,7 +312,7 @@ def test_commands_run_the_whole_path(tmp_path, monkeypatch, capsys):
 
     def respond(body):
         answer = good(body)
-        if body["model"].startswith("tev1"):  # The second model says no to everything.
+        if body["model"].startswith("d3"):  # The second model says no to everything.
             for item in answer["answers"].values():
                 if item["type"] == "noul":
                     item["noul"] = 0.0

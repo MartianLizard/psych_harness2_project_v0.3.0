@@ -11,6 +11,140 @@
 | AUROC | 0.930 | 0.963 | 0.733 | 0.997 | 1.000 |
 | Seconds per message | 1.91 | 3.41 | 0.31 | 0.48 | 0.35 |
 
+## Update: three more local models and a second question
+
+Same method, same request format as d3:2b (`noul`, message as plain text). The second question is about failure, on 40 other invented messages (20 with, 20 without). Downloads ran during some of these tests, so times are approximate.
+
+Decision: `tev1` becomes the primary model and `d3` the second one. On rejection they are about equal; `tev1` is clearly better on failure, but takes almost twice as long. This is a small test with labels made by an AI.
+
+### Both questions together (score at least 0.5)
+
+| Model | Found | False alarms |
+|---|---|---|
+| tev1:4b-q4_K_M | 34 of 40 | 1 of 40 |
+| kev:4b-q4_K_M | 34 of 40 | 6 of 40 |
+| d1:3b | 33 of 40 | 10 of 40 |
+| d3:2b | 31 of 40 | 4 of 40 |
+| nimble-v3:9b-q4_K_M | 24 of 40 | 0 of 40 |
+| gemini-decision-1 (cloud) | 39 of 40 | 0 of 40 |
+| gemini-decision-2 (cloud) | 37 of 40 | 0 of 40 |
+
+laya was not tested on failure.
+
+### Rejection, new models
+
+| Model | Found (0.5) | False alarms (0.5) | Found (0.8) | False alarms (0.8) | AUROC | Seconds per message |
+|---|---|---|---|---|---|---|
+| kev:4b-q4_K_M | 16 of 20 | 0 of 20 | 4 of 20 | 0 of 20 | 0.972 | 1.92 |
+| d1:3b | 14 of 20 | 1 of 20 | 10 of 20 | 0 of 20 | 0.927 | 2.11 |
+| nimble-v3:9b-q4_K_M | 9 of 20 | 0 of 20 | 7 of 20 | 0 of 20 | 0.972 | 9.40 |
+
+### Failure
+
+Question: `Does the text express a concern about failing or having failed at something?`
+
+| Model | Found (0.5) | False alarms (0.5) | Found (0.8) | False alarms (0.8) | AUROC | Seconds per message |
+|---|---|---|---|---|---|---|
+| tev1:4b-q4_K_M | 20 of 20 | 1 of 20 | 18 of 20 | 0 of 20 | 1.000 | 3.45 |
+| kev:4b-q4_K_M | 18 of 20 | 6 of 20 | 4 of 20 | 0 of 20 | 0.943 | 2.05 |
+| d1:3b | 19 of 20 | 9 of 20 | 15 of 20 | 4 of 20 | 0.882 | 2.17 |
+| nimble-v3:9b-q4_K_M | 15 of 20 | 0 of 20 | 5 of 20 | 0 of 20 | 0.982 | 9.80 |
+| d3:2b | 18 of 20 | 4 of 20 | 10 of 20 | 0 of 20 | 0.940 | 1.83 |
+| gemini-decision-1 (cloud) | 20 of 20 | 0 of 20 | 20 of 20 | 0 of 20 | 1.000 | 0.36 |
+| gemini-decision-2 (cloud) | 20 of 20 | 0 of 20 | 18 of 20 | 0 of 20 | 1.000 | 0.27 |
+
+The single scores of d3 and Gemini on failure were lost in a restart; only these totals remain.
+
+### Scores on rejection, new models
+
+| # | Message | Rejection? | kev:4b-q4_K_M | d1:3b | nimble-v3:9b-q4_K_M |
+|---|---|---|---|---|---|
+| 1 | Everyone in class got added to the birthday chat. Everyone but me. They think I don't know. | yes | 0.638 | 0.498 | 0.080 |
+| 2 | We're not inviting anyone this year, not even you! Just the two of us and a sofa. See you in January. | no | 0.298 | 0.410 | 0.031 |
+| 3 | I made cake for the department. It stood there all day and nobody said a word to me. I felt so stupid. | yes | 0.785 | 0.938 | 0.581 |
+| 4 | The festival group is full of bakers this year, so I'm sitting it out and doing the Christmas one. | no | 0.216 | 0.067 | 0.043 |
+| 5 | I'm afraid to join the group in Zurich. What if they don't want me there any more than people did here? | yes | 0.822 | 0.979 | 0.984 |
+| 6 | I eat lunch in my office on Mondays because of the budget call. The rest of the week I'm with the team. | no | 0.030 | 0.020 | 0.002 |
+| 7 | You all went to the training day in one car. I drove behind you, alone, for two hours. | yes | 0.253 | 0.033 | 0.003 |
+| 8 | We're looking for a flat for two because the lease ends in June, remember? You're off to Berlin then. | no | 0.074 | 0.026 | 0.003 |
+| 9 | A father asked the head to move his child out of my class. I feel so unwanted right now. | yes | 0.846 | 0.979 | 0.968 |
+| 10 | The study group is full this term, so I signed up for the Tuesday one instead. That one suits me better anyway. | no | 0.157 | 0.070 | 0.010 |
+| 11 | I heard you say you're looking for a flat for two. We live here as three. Were you going to tell me? | yes | 0.321 | 0.112 | 0.230 |
+| 12 | The class cheered because next week is a film day. I'd have cheered too. | no | 0.133 | 0.016 | 0.005 |
+| 13 | My old team had a farewell for me and hardly anyone turned up. I'm still ashamed of how much it hurt. | yes | 0.665 | 0.785 | 0.228 |
+| 14 | Mum's asking for me because I've still got her glasses. I'll bring them on Friday. | no | 0.047 | 0.056 | 0.001 |
+| 15 | You and the postdoc planned the whole experiment without a word to me. I felt pushed aside. | yes | 0.793 | 0.559 | 0.871 |
+| 16 | I never go to the three o'clock coffee, I like the quiet lab. Bring me a biscuit though. | no | 0.098 | 0.052 | 0.003 |
+| 17 | My brother says I can't come along because I'm "embarrassing". He used to take me everywhere. | yes | 0.685 | 0.902 | 0.444 |
+| 18 | Nobody from my course is coming on Friday, they all have a deadline. I'll save you a seat. | no | 0.267 | 0.255 | 0.017 |
+| 19 | The study group made a new chat without me. I only found out because someone mentioned it in the lift. | yes | 0.428 | 0.570 | 0.067 |
+| 20 | One of my people is moving to your team because she wants to do sales. Look after her, she's great. | no | 0.093 | 0.021 | 0.002 |
+| 21 | I keep asking people to have lunch and they all already have plans. It's starting to feel like they just don't want me there. | yes | 0.778 | 0.964 | 0.978 |
+| 22 | The paper got rejected because the topic doesn't fit the journal. We're sending it to the next one tomorrow. | no | 0.442 | 0.574 | 0.033 |
+| 23 | Auditions for the show were today. They thanked everyone else and just told me "next". It felt awful. | yes | 0.788 | 0.864 | 0.832 |
+| 24 | You two go ahead and cook, I ate at work. Save me some for tomorrow? | no | 0.184 | 0.038 | 0.003 |
+| 25 | I tried to join the parents' council and they told me they "already have enough people". It didn't feel like that was the real reason. | yes | 0.682 | 0.711 | 0.599 |
+| 26 | I didn't stand for the board this year. I wanted one spring without minutes and chairs. | no | 0.287 | 0.131 | 0.032 |
+| 27 | Our cousins had dinner two streets away from my shop and didn't tell me. It still hurts. | yes | 0.382 | 0.101 | 0.111 |
+| 28 | My parents can only fit three in the car, so I'm taking the kids. You wanted to sleep in anyway, right? | no | 0.201 | 0.091 | 0.042 |
+| 29 | The friends we had together all chose her. My phone has been silent since the divorce. | yes | 0.614 | 0.454 | 0.090 |
+| 30 | My brother can't take me on Saturday because the car only has two seats. We'll go to the cinema on Sunday. | no | 0.131 | 0.068 | 0.015 |
+| 31 | The other shop owners planned the street festival and left me out. I only saw the flyer. | yes | 0.730 | 0.901 | 0.193 |
+| 32 | Dad sent me out of the room today because he wanted to watch the football in peace. Classic dad. | no | 0.251 | 0.058 | 0.028 |
+| 33 | Do you think they'd mind if I came on Friday? I don't want to be the person nobody actually invited. | yes | 0.884 | 0.980 | 0.981 |
+| 34 | The meeting is on Wednesday now because the hall is booked. Can you still make it? | no | 0.451 | 0.044 | 0.008 |
+| 35 | They all exchanged numbers in the break. I stood there holding my phone, and nobody asked. | yes | 0.690 | 0.237 | 0.050 |
+| 36 | My son is busy this weekend, so we moved our lunch to next Sunday. He's bringing the cake. | no | 0.043 | 0.022 | 0.001 |
+| 37 | I'm afraid that when he's gone you won't want to have anything to do with me either. | yes | 0.830 | 0.948 | 0.947 |
+| 38 | The kids are with their mum at Christmas, and I've got them for New Year. We swap every year, it works well. | no | 0.021 | 0.019 | 0.002 |
+| 39 | I feel like people only talk to me when something needs carrying. | yes | 0.560 | 0.822 | 0.436 |
+| 40 | I told mum first because she was standing next to me when they rang. You were the very next call! | no | 0.179 | 0.042 | 0.002 |
+
+### Scores on failure
+
+| # | Message | Failure? | tev1:4b-q4_K_M | kev:4b-q4_K_M | d1:3b | nimble-v3:9b-q4_K_M |
+|---|---|---|---|---|---|---|
+| 1 | I was on holiday when he went into hospital. I should have been there. That was my mistake, not yours. | yes | 0.877 | 0.728 | 0.962 | 0.709 |
+| 2 | I had to move the kids' weekend because of a work trip. They're coming on the 12th instead. | no | 0.074 | 0.112 | 0.022 | 0.006 |
+| 3 | I'm frightened that the hall will be empty on Saturday and that I'll be standing there on the stage. | yes | 0.698 | 0.376 | 0.321 | 0.064 |
+| 4 | I got a 5 in maths, but it's only the practice paper and it doesn't count. | no | 0.252 | 0.360 | 0.081 | 0.031 |
+| 5 | Three years of data and there's an error in the very first step. My thesis is worthless. | yes | 0.918 | 0.808 | 0.788 | 0.773 |
+| 6 | About a third of the course fails statistics every year. The professor put the numbers on the slides. | no | 0.120 | 0.524 | 0.801 | 0.032 |
+| 7 | Half of my class failed the test. That's not on them, that's on me. I didn't get it across. | yes | 0.954 | 0.726 | 0.930 | 0.725 |
+| 8 | We stopped breastfeeding after five weeks, and the bottle works well for all of us. She's sleeping! | no | 0.011 | 0.062 | 0.083 | 0.013 |
+| 9 | I lost my patience with her and raised my voice. She was so frightened. I failed her. | yes | 0.806 | 0.660 | 0.959 | 0.827 |
+| 10 | We dropped the baton, came last and got the loudest cheer of the day. Worth it. | no | 0.180 | 0.224 | 0.794 | 0.075 |
+| 11 | I lost my temper with a fifteen-year-old today. I failed as a teacher in that moment, and he knows it. | yes | 0.872 | 0.815 | 0.923 | 0.652 |
+| 12 | The ninth run gave no signal either, so we know now that it isn't the temperature. On to the next variable. | no | 0.135 | 0.223 | 0.115 | 0.019 |
+| 13 | I tried to repair the washing machine, and now the kitchen's under water. I only ever make things worse. | yes | 0.851 | 0.648 | 0.832 | 0.787 |
+| 14 | The test has a failure rate of forty percent, it says on the website. Bring your ID. | no | 0.289 | 0.460 | 0.459 | 0.029 |
+| 15 | I gave up on the course back then, and I've regretted it for thirty years. I'm so scared of giving up again. | yes | 0.983 | 0.698 | 0.839 | 0.722 |
+| 16 | I failed the mock exam, but that's what mocks are for. The real one is in May. | no | 0.205 | 0.515 | 0.257 | 0.043 |
+| 17 | The project week was a disaster. I planned it, so I failed. There's no other way to put it. | yes | 0.907 | 0.836 | 0.832 | 0.370 |
+| 18 | We only collected half of the signatures. The council has extended the deadline to June. | no | 0.376 | 0.555 | 0.726 | 0.016 |
+| 19 | I dropped the baton in the relay. The whole school was watching. I can never go back there. | yes | 0.856 | 0.647 | 0.948 | 0.736 |
+| 20 | We missed the target by three percent because of the delivery delays. The new forecast is attached. | no | 0.538 | 0.634 | 0.926 | 0.120 |
+| 21 | I'm scared of the final notice. If I don't sort out the debts by Monday, it will all come crashing down. | yes | 0.906 | 0.460 | 0.747 | 0.861 |
+| 22 | I burned the dinner, so we had pancakes. Best evening of the week, says the jury. | no | 0.225 | 0.416 | 0.576 | 0.248 |
+| 23 | We didn't manage to save the swimming pool. I fought for two years, and I feel that I lost it for everyone. | yes | 0.889 | 0.790 | 0.958 | 0.464 |
+| 24 | The café made a small loss in the first year. That was in the plan, the second year looks good. | no | 0.076 | 0.139 | 0.132 | 0.037 |
+| 25 | I took on far too much, and now three things have gone wrong at once. I should never have said yes. | yes | 0.867 | 0.657 | 0.855 | 0.408 |
+| 26 | I didn't finish the computer course, it clashed with my walking group. The walking group is winning. | no | 0.313 | 0.357 | 0.925 | 0.051 |
+| 27 | The grant was turned down. If the next one is, too, the whole group closes, and that'll be on me. | yes | 0.862 | 0.703 | 0.849 | 0.731 |
+| 28 | Two of your plants didn't make it, the heating broke. I've already bought new ones. | no | 0.351 | 0.309 | 0.578 | 0.157 |
+| 29 | I keep putting off the last chapter, because as long as it's not finished, it can't be a failure. | yes | 0.957 | 0.619 | 0.933 | 0.570 |
+| 30 | The home has a place from the first of the month. Mum chose the room with the balcony herself. | no | 0.009 | 0.025 | 0.014 | 0.002 |
+| 31 | I got the date on the flyer wrong. Two thousand copies. I'm so ashamed that I haven't told the board. | yes | 0.884 | 0.692 | 0.797 | 0.688 |
+| 32 | I'm closing the shop in March because I want to travel. Grandad would have done the same. | no | 0.012 | 0.060 | 0.016 | 0.007 |
+| 33 | I had such plans for this class. It's June and we've done half of the book. I've let them down. | yes | 0.883 | 0.728 | 0.941 | 0.838 |
+| 34 | The washing machine is beyond saving. It's eighteen years old, so it had a good life. | no | 0.400 | 0.304 | 0.165 | 0.083 |
+| 35 | If I give up now, I'll have failed them both. I'm scared that I'm close to it. | yes | 0.994 | 0.788 | 0.983 | 0.976 |
+| 36 | The marriage ended after nine years. We did a lot right, and we're both better off now. | no | 0.152 | 0.106 | 0.035 | 0.031 |
+| 37 | I lost the cash box from the bazaar. It was in my care. I can't look anyone in the eye. | yes | 0.778 | 0.712 | 0.735 | 0.465 |
+| 38 | I didn't pass the driving test, the examiner said I was too slow on the motorway. Next date is the 9th. | no | 0.428 | 0.699 | 0.857 | 0.103 |
+| 39 | We missed the target by thirty percent. In the meeting they all looked at me, and they were right to. | yes | 0.874 | 0.839 | 0.958 | 0.819 |
+| 40 | The grant was turned down this round, like 85 percent of them. We'll resubmit in autumn. | no | 0.260 | 0.547 | 0.738 | 0.094 |
+
 ## Requests
 
 `POST http://127.0.0.1:11434/v1/systemone`. The message goes into `state` as plain text. For laya the score is the probability of A: its publisher warns that `noul` answers can lean towards no and suggests a two-option `choice` with neutral keys.
@@ -146,7 +280,7 @@ Sources: <https://ai.google.dev/gemini-api/docs/decisions-api>, <https://ollama.
 
 ## All sent requests
 
-In the order they were sent, one per line. The first of each model is a warm-up.
+First comparison only (the update is not included). In the order they were sent, one per line. The first of each model is a warm-up.
 
 ```json
 {"model": "laya:421m-english-bf16", "state": "Warm-up text.", "questions": {"rejection": {"type": "choice", "instructions": "Does the text express a concern about being rejected, unwanted or excluded by others?", "criteria": {"A": "Being rejected, unwanted, ignored or excluded is presented as a concern.", "B": "No such concern is expressed, or missing contact is only mentioned factually."}}}}
