@@ -47,8 +47,10 @@ class DecisionConfig:
         ))
 
 
-def build_cascade(config: DecisionConfig, architecture: str = "cascade") -> Cascade:
-    roles = {role: config.role(role) for role in ARCHITECTURES[architecture]}
+def build_cascade(config: DecisionConfig, architecture: str | None = None) -> Cascade:
+    """Without an architecture, use every configured role; a named one needs all of its roles."""
+    names = ARCHITECTURES[architecture] if architecture else [role for role in ROLES if config.data["roles"][role] is not None]
+    roles = {role: config.role(role) for role in names}
     missing = [role for role, (adapter, _) in roles.items() if adapter is None]
     if missing:
         raise ValueError(f"Architecture {architecture} needs these roles in the configuration: {missing}")

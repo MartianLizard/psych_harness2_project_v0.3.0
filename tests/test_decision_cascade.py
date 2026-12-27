@@ -290,10 +290,15 @@ def test_bad_configuration_is_refused(tmp_path, change):
         load_decision_config(_config(tmp_path, change))
 
 
-def test_shipped_configuration_builds_every_architecture():
+def test_shipped_configuration_runs_without_a_verifier(tmp_path):
     config = load_decision_config()
-    assert set(build_cascade(config).adapters) == {"primary", "secondary", "verifier"}
+    assert set(build_cascade(config).adapters) == {"primary", "secondary"}
     assert set(build_cascade(config, "primary").adapters) == {"primary"}
+    # An experiment named "cascade" must not silently run without its verifier.
+    with pytest.raises(ValueError, match="verifier"):
+        build_cascade(config, "cascade")
+    full = load_decision_config(_config(tmp_path, lambda data: data["roles"].update(verifier="pplx-decider-flash")))
+    assert set(build_cascade(full, "cascade").adapters) == set(build_cascade(full).adapters) == {"primary", "secondary", "verifier"}
     assert build_cascade(config).embedder is None and not build_cascade(config).independent()
 
 
@@ -305,7 +310,7 @@ def _cli(monkeypatch, *arguments):
 def test_commands_run_the_whole_path(tmp_path, monkeypatch, capsys):
     from psychbench.generator import generate
     fake = FakeOllama()
-    names = {"d3:2b": "1", "tev1:4b-q4_K_M": "2", "pplx-decider-flash:4b": "3"}
+    names = {"d3:2b": "1", "tev1:4b-q4_K_M": "2"}
     fake.models = [{"name": name, "model": name, "digest": digest, "capabilities": ["decision"]} for name, digest in names.items()]
     config = _config(tmp_path, lambda data: data.update(endpoint=fake.url))
     good = fake.respond
